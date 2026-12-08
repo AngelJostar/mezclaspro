@@ -2166,9 +2166,8 @@ class MezclaController extends Controller
         return view('admin.labels.print', [
             'documentLabel' => "Mezcla oncologica #{$mezcla->id}",
             'summary' => $summary,
-            'canReprint' => auth()->user()?->hasRole('Super Admin') ?? false,
             'printRoute' => route('admin.oncologicos.mezclas.etiqueta.imprimir', $mezcla),
-        ]);
+        ] + $labelPrinting->reprintViewData($mezcla, LabelPrintingService::ONCOLOGY, auth()->user(), $summary['has_prints']));
     }
 
     public function imprimirEtiqueta(Request $request, Mezcla $mezcla, LabelPrintingService $labelPrinting)
@@ -2177,15 +2176,16 @@ class MezclaController extends Controller
             abort(403, 'No autorizado');
         }
 
-        $print = $labelPrinting->authorizeAndRecord(
-            $mezcla,
-            LabelPrintingService::ONCOLOGY,
-            $request->user(),
-            $request->input('password'),
-            $request->ip()
-        );
+        $data = $request->validate(['reprint_id' => ['sometimes', 'required', 'integer', 'min:1']]);
 
-        return $this->etiquetaPdf($mezcla, $print->copies);
+        return DB::transaction(function () use ($mezcla, $request, $labelPrinting, $data) {
+            $print = $labelPrinting->recordPrint(
+                $mezcla, LabelPrintingService::ONCOLOGY, $request->user(),
+                isset($data['reprint_id']) ? (int) $data['reprint_id'] : null, $request->ip()
+            );
+
+            return $this->etiquetaPdf($mezcla, $print->copies);
+        });
     }
 
     private function etiquetaPdf(Mezcla $mezcla, int $copies)

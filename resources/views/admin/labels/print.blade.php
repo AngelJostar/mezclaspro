@@ -3,6 +3,15 @@
         <h1 class="text-2xl font-semibold text-gray-900">Impresion de etiquetas</h1>
         <p class="mt-2 text-sm text-gray-600">{{ $documentLabel }}</p>
 
+        @if (session('label_status'))
+            <p class="mt-4 text-sm font-semibold text-emerald-800" role="status">{{ session('label_status') }}</p>
+        @endif
+        @foreach (['reprint', 'reprint_id', 'password'] as $field)
+            @error($field)
+                <p class="mt-4 text-sm font-semibold text-red-600" role="alert">{{ $message }}</p>
+            @enderror
+        @endforeach
+
         <div class="mt-6 grid gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm sm:grid-cols-2">
             <div>
                 <span class="block text-gray-500">Etiquetas registradas</span>
@@ -25,36 +34,50 @@
                     Imprimir 3 etiquetas
                 </button>
             </form>
-        @elseif ($canReprint)
-            <div class="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4">
-                <h2 class="font-semibold text-amber-900">Reimpresion protegida</h2>
-                <p class="mt-1 text-sm text-amber-800">
-                    Confirma tu contrasena de Super administrador para generar 1 etiqueta adicional.
-                </p>
-            </div>
-
-            <form method="POST" action="{{ $printRoute }}" class="mt-5 space-y-4">
+        @elseif ($ownReprint?->authorized_at)
+            <p class="mt-5 text-sm font-semibold text-emerald-800">Tu etiqueta adicional fue autorizada.</p>
+            <form method="POST" action="{{ $printRoute }}" class="mt-3">
                 @csrf
-                <div>
-                    <label for="label-print-password" class="block text-sm font-semibold text-gray-800">
-                        Contrasena
-                    </label>
-                    <input id="label-print-password" name="password" type="password" required
-                        autocomplete="current-password" autofocus
-                        class="mt-1 w-full rounded-md border-gray-300 shadow-sm focus:border-blue-600 focus:ring-blue-600">
-                    @error('password')
-                        <p class="mt-2 text-sm font-semibold text-red-600" role="alert">{{ $message }}</p>
-                    @enderror
-                </div>
-                <button type="submit"
-                    class="rounded-lg bg-amber-600 px-5 py-3 text-sm font-semibold text-white hover:bg-amber-700">
-                    Autorizar e imprimir 1 etiqueta
+                <input type="hidden" name="reprint_id" value="{{ $ownReprint->id }}">
+                <button type="submit" class="rounded-lg bg-azul-prodifem px-5 py-3 text-sm font-semibold text-white">
+                    Imprimir 1 etiqueta autorizada
                 </button>
             </form>
-        @else
-            <div class="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-                Estas etiquetas ya fueron impresas. Solicita a un Super administrador que inicie sesion y autorice la reimpresion.
-            </div>
+        @elseif ($ownReprint)
+            <p class="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="status">
+                Tu solicitud está pendiente. Recibirás una notificación cuando la autoricen.
+            </p>
+        @elseif ($canRequestReprint)
+            <form method="POST" action="{{ $reprintRequestRoute }}" class="mt-5">
+                @csrf
+                <button type="submit"
+                    class="rounded-lg bg-amber-600 px-5 py-3 text-sm font-semibold text-white hover:bg-amber-700">
+                    Solicitar 1 etiqueta adicional
+                </button>
+            </form>
+        @endif
+
+        @if ($pendingReprints->isNotEmpty())
+            <section class="mt-8 space-y-3 border-t border-gray-200 pt-6">
+                <h2 class="text-lg font-semibold text-gray-900">Solicitudes por autorizar</h2>
+                @foreach ($pendingReprints as $pending)
+                    <form method="POST"
+                        action="{{ route('admin.labels.reprints.approve', ['type' => $pending->document_type, 'document' => $pending->document_id, 'reprint' => $pending->id]) }}"
+                        class="space-y-3 rounded-lg border border-gray-200 p-4">
+                        @csrf
+                        <p class="text-sm font-semibold text-gray-900">
+                            {{ trim(($pending->requester?->name ?? '').' '.($pending->requester?->lastname ?? '')) }}
+                            · {{ $pending->created_at?->format('d/m/Y H:i') }}
+                        </p>
+                        <label for="label-reprint-password-{{ $pending->id }}" class="block text-sm text-gray-800">Tu contraseña</label>
+                        <input id="label-reprint-password-{{ $pending->id }}" name="password" type="password"
+                            required maxlength="255" autocomplete="current-password" class="w-full rounded-md border-gray-300">
+                        <button type="submit" class="rounded-lg bg-azul-prodifem px-4 py-2 text-sm font-semibold text-white">
+                            Autorizar 1 etiqueta
+                        </button>
+                    </form>
+                @endforeach
+            </section>
         @endif
 
         @if ($summary['history']->isNotEmpty())

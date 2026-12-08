@@ -39,6 +39,7 @@ use App\Models\Nutricionales\InspeccionNutricional;
 use App\Models\Nutricionales\NutritionMedicinePresentation;
 use App\Services\InstitutionBillingPricingService;
 use App\Services\LabelPrintingService;
+use App\Services\NutritionComponentQuantity;
 use App\Services\MedicineRemainderService;
 use App\Services\NutritionTheoreticalWeightService;
 use App\Services\NutritionDiluentService;
@@ -836,6 +837,8 @@ class SolicitudController extends Controller
             'sobrellenado_ml' => 'nullable|numeric|min:0|max:100000',
             'volumen_total' => 'nullable|numeric|min:0|max:100000',
             'npt' => 'required|in:INF,ADULT',
+            'nutrition_capture_unit' => 'sometimes|array',
+            'nutrition_capture_unit.*' => 'required|in:catalog,ml',
             'observaciones' => 'nullable|string|max:500',
             'fecha_hora_entrega' => 'required|date_format:Y-m-d\TH:i',
             'nombre_medico' => 'required|string|max:255',
@@ -985,7 +988,7 @@ class SolicitudController extends Controller
                     continue;
                 }
 
-                $resultado = Input::select('id', 'description', 'category_id', 'mult', 'div', 'is_active', 'tipo_input')
+                $resultado = Input::select('id', 'description', 'category_id', 'mult', 'div', 'is_active', 'tipo_input', 'unidad')
                     ->where('id', $numero)
                     ->first();
 
@@ -997,26 +1000,17 @@ class SolicitudController extends Controller
                     throw new \DomainException('El componente '.$resultado->description.' no está autorizado para la NPT seleccionada.');
                 }
 
+                $capture = [];
                 if ($numero === 40) {
                     $valor_ml = 1.0;
                 } else {
-                    $divisor = (float) $resultado->div;
-
-                    if (abs($divisor) < 0.0000001) {
-                        throw new \DomainException('El componente '.$resultado->description.' tiene una configuración inválida.');
+                    $mode = $request->input("nutrition_capture_unit.{$numero}", 'catalog');
+                    $quantity = NutritionComponentQuantity::convert($resultado, $value, $mode, $registro->npt, (float) $peso_paciente);
+                    $value = $quantity['quantity'];
+                    $valor_ml = $quantity['volume_ml'];
+                    if ($request->has("nutrition_capture_unit.{$numero}")) {
+                        $capture = ['captured_quantity' => $quantity['captured_quantity'], 'captured_unit' => $quantity['captured_unit']];
                     }
-
-                    $factorPeso = $registro->npt !== 'ADULT'
-                        && in_array((int) $resultado->category_id, [1, 2, 3, 4, 8], true)
-                            ? (float) $peso_paciente
-                            : 1.0;
-
-                    $valor_ml = $value * $factorPeso * (float) $resultado->mult / $divisor;
-
-                    if (!is_finite($valor_ml) || $valor_ml < 0) {
-                        throw new \DomainException('No fue posible calcular una cantidad válida para '.$resultado->description.'.');
-                    }
-
                     $suma_volumen_ml += $valor_ml;
                 }
 
@@ -1034,7 +1028,7 @@ class SolicitudController extends Controller
                     'precio_ml' => $precioMlUnitario,
                     'lote' => null,
                     'caducidad' => null,
-                ]);
+                ] + $capture);
             }
 
             if (
@@ -1686,6 +1680,7 @@ class SolicitudController extends Controller
 
             $peso_paciente = (float) $solicitud_patient_u->peso;
 
+            $originalCaptures = SolicitudInput::where('solicitud_id', $solicitud->id)->get()->keyBy('input_id');
             SolicitudInput::where('solicitud_id', $solicitud->id)->delete();
 
             $requestData = $request->all();
@@ -1766,6 +1761,10 @@ class SolicitudController extends Controller
                     }
                 }
 
+                $originalCapture = $originalCaptures->get($numero);
+                $capture = $originalCapture?->captured_unit !== null
+                    ? ['captured_quantity' => $originalCapture->captured_quantity, 'captured_unit' => $originalCapture->captured_unit]
+                    : [];
                 SolicitudInput::create([
                     'solicitud_id' => $solicitud->id,
                     'valor' => $valor_unidad,
@@ -1775,7 +1774,7 @@ class SolicitudController extends Controller
                     'precio_ml' => $precioMlUnitario,
                     'lote' => $tripleta["l_{$numero}"] ?? null,
                     'caducidad' => $tripleta["c_{$numero}"] ?? null,
-                ]);
+                ] + $capture);
             }
 
             if (
@@ -2971,22 +2970,22 @@ class SolicitudController extends Controller
         return view('admin.labels.print', [
             'documentLabel' => "Solicitud nutricional #{$solicitud->id}",
             'summary' => $summary,
-            'canReprint' => auth()->user()?->hasRole('Super Admin') ?? false,
             'printRoute' => route('admin.nutricionales.solicitudes.etiqueta.imprimir', $solicitud),
-        ]);
+        ] + $labelPrinting->reprintViewData($solicitud, LabelPrintingService::NUTRITION, auth()->user(), $summary['has_prints']));
     }
 
     public function imprimirEtiqueta(Request $request, Solicitud $solicitud, LabelPrintingService $labelPrinting)
     {
-        $print = $labelPrinting->authorizeAndRecord(
-            $solicitud,
-            LabelPrintingService::NUTRITION,
-            $request->user(),
-            $request->input('password'),
-            $request->ip()
-        );
+        $data = $request->validate(['reprint_id' => ['sometimes', 'required', 'integer', 'min:1']]);
 
-        return $this->etiquetaPdf($solicitud, $print->copies);
+        return DB::transaction(function () use ($solicitud, $request, $labelPrinting, $data) {
+            $print = $labelPrinting->recordPrint(
+                $solicitud, LabelPrintingService::NUTRITION, $request->user(),
+                isset($data['reprint_id']) ? (int) $data['reprint_id'] : null, $request->ip()
+            );
+
+            return $this->etiquetaPdf($solicitud, $print->copies);
+        });
     }
 
     private function etiquetaPdf(Solicitud $solicitud, int $copies)

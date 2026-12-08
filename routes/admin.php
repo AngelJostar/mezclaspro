@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\HospitalController;
+use App\Http\Controllers\Admin\LabelReprintController;
 use App\Http\Controllers\Admin\InputController;
 use App\Http\Controllers\Admin\CatalogoListasController;
 use App\Http\Controllers\Admin\CatalogProductController;
@@ -414,6 +415,14 @@ Route::get('nutricionales/solicitudes/etiqueta/{solicitud}', [SolicitudControlle
     ->middleware(['can:nutricionales_solicitudes_index']);
 Route::post('nutricionales/solicitudes/etiqueta/{solicitud}/imprimir', [SolicitudController::class, 'imprimirEtiqueta'])->name('nutricionales.solicitudes.etiqueta.imprimir')
     ->middleware(['can:nutricionales_solicitudes_index']);
+
+Route::prefix('etiquetas/{type}/{document}/reimpresiones')->name('labels.reprints.')
+    ->where(['type' => 'nutrition_request|oncology_mixture', 'document' => '[0-9]+'])
+    ->group(function () {
+        Route::post('/', [LabelReprintController::class, 'store'])->name('store');
+        Route::post('{reprint}/autorizar', [LabelReprintController::class, 'approve'])
+            ->whereNumber('reprint')->middleware('throttle:10,1')->name('approve');
+    });
 
 Route::get('nutricionales/solicitudes/inspeccion/{solicitud}', [SolicitudController::class, 'inspeccion'])->name('nutricionales.solicitudes.inspeccion')
     ->middleware(['can:nutricionales_solicitudes_index']);

@@ -373,6 +373,7 @@ final class AdminMenuAccess
         }
 
         if (str_starts_with($routeName, 'admin.solicitudes.')
+            || str_starts_with($routeName, 'admin.labels.reprints.')
             || str_starts_with($routeName, 'admin.nutricionales.solicitudes.')
             || str_starts_with($routeName, 'admin.oncologicos.solicitudes.')
             || str_starts_with($routeName, 'admin.antibioticos.solicitudes.')

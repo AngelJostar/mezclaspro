@@ -6,6 +6,7 @@ use App\Models\Nutricionales\Input;
 use App\Models\Oncologicos\MedicinesCatalog;
 use App\Models\Oncologicos\Diluent;
 use App\Models\Oncologicos\AdministrationRoute;
+use App\Services\NutritionComponentQuantity;
 use Illuminate\Support\Str;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
@@ -86,6 +87,7 @@ class ClinicalPayload
         $base['manual_selection'] = NutritionManual::selection($data['npt']);
         if (!empty($data['clinical_quotation_id'])) return $this->quotedNutrition($base, $data);
         Validator::make($data, ['volumen_total' => 'required|numeric|gt:0|max:100000',
+            'nutrition_capture_unit' => 'sometimes|array', 'nutrition_capture_unit.*' => 'required|in:catalog,ml',
             'sobrellenado_ml' => 'nullable|numeric|min:0|max:100000',
             'via_administracion' => 'required|in:Central,Periférica', 'tiempo_infusion_min' => 'nullable|numeric|gt:0|max:1000',
             'velocidad_infusion' => 'nullable|numeric|gt:0|max:100000'])->validate();
@@ -100,18 +102,20 @@ class ClinicalPayload
             $input = Input::find($id);
             if (!$input || $matches[2] !== $input->unidad) throw ValidationException::withMessages([$field => 'Componente o unidad no reconocidos.']);
             if (in_array((int) $input->category_id, [6, 10, 11])) continue;
-            if ((float) $input->div <= 0 || (float) $input->mult <= 0) throw ValidationException::withMessages([$field => 'Falta el factor de conversion del catalogo.']);
-            $weighted = $data['npt'] === 'INF' && in_array((int) $input->category_id, [1, 2, 3, 4, 8]);
-            $total = (float) $value * ($weighted ? $base['patient']['weight_kg'] : 1);
-            $ml = $total * (float) $input->mult / (float) $input->div;
-            $unit = $input->unidad;
-            if ($data['npt'] === 'ADULT' && in_array((int) $input->category_id, [1, 2, 3])) $unit = 'g/dia';
-            if ($data['npt'] === 'ADULT' && (int) $input->category_id === 4) $unit = 'mEq/dia';
+            try {
+                $quantity = NutritionComponentQuantity::convert(
+                    $input, (float) $value, data_get($data, "nutrition_capture_unit.{$id}", 'catalog'),
+                    $data['npt'], $base['patient']['weight_kg']
+                );
+            } catch (\DomainException $e) {
+                throw ValidationException::withMessages([$field => $e->getMessage()]);
+            }
+            $ml = $quantity['volume_ml'];
+            $quantity['volume_ml'] = round($ml, 6);
+            $quantity['unit'] = str_replace('/día', '/dia', $quantity['unit']);
             $components[] = ['field' => $field, 'input_id' => $input->id, 'category_id' => (int) $input->category_id,
-                'medicine' => $input->description, 'quantity' => (float) $value,
-                'unit' => $unit, 'weight_factor_applied' => $weighted, 'total_amount' => $total,
-                'catalog_multiplier' => (float) $input->mult, 'catalog_divisor' => (float) $input->div,
-                'volume_ml' => round($ml, 6)];
+                'medicine' => $input->description,
+                'catalog_multiplier' => (float) $input->mult, 'catalog_divisor' => (float) $input->div] + $quantity;
             $base['fields'][] = $field;
             $volume += $ml;
         }
@@ -142,7 +146,7 @@ class ClinicalPayload
             // The existing field name says min, but this form and storage use hours.
             'infusion_hours' => !empty($data['tiempo_infusion_min']) ? (float) $data['tiempo_infusion_min'] : null,
             'infusion_ml_hour' => !empty($data['velocidad_infusion']) ? (float) $data['velocidad_infusion'] : null]];
-        $base['calculations'][] = ['field' => 'volumen_total', 'formula' => 'Suma(cantidad * factor_peso * multiplicador_catalogo / divisor_catalogo)',
+        $base['calculations'][] = ['field' => 'volumen_total', 'formula' => 'Suma(volumen directo en mL o cantidad * factor_peso * multiplicador_catalogo / divisor_catalogo)',
             'result' => round($volume, 6), 'unit' => 'mL', 'assumptions' => $explicitDiluents
                 ? 'Factores del catalogo local y diluyentes capturados; no se agrega agua de aforo automatica cuando hay diluyentes explicitos.'
                 : 'Factores del catalogo local; el agua de aforo corresponde a la diferencia positiva contra el volumen total, como en el guardado de la solicitud.'];

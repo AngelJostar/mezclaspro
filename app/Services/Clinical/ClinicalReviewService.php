@@ -319,17 +319,24 @@ class ClinicalReviewService
         $result = $this->resultForDisplay($review);
         $canViewInternal = !$viewer->hasAnyRole(['Cliente', 'Institucion']);
         if (!$canViewInternal) {
-            // Only actionable review data leaves the server for hospital users, including cached reviews.
-            $result = Arr::only($result, ['status', 'summary', 'findings', 'requires_medical_authorization',
-                'requires_risk_acknowledgement', 'requires_acknowledgement']);
-            $result['findings'] = array_map(fn ($finding) => Arr::only($finding,
-                ['field', 'severity', 'observation_type', 'rule_code', 'composition_code', 'message', 'calculation', 'suggestion', 'suggested_changes']), $result['findings']);
+            $result = $this->hospitalResult($result);
         }
         return ['review_id' => $review->id, 'can_submit' => $review->can_submit, 'expires_at' => $review->expires_at->toIso8601String(),
             'can_view_internal' => $canViewInternal,
             'requires_medical_authorization' => (bool) ($result['requires_medical_authorization'] ?? false),
             'requires_risk_acknowledgement' => (bool) ($result['requires_risk_acknowledgement'] ?? false),
             'requires_acknowledgement' => (bool) ($result['requires_acknowledgement'] ?? true), 'result' => $result];
+    }
+
+    private function hospitalResult(array $result): array
+    {
+        // Only actionable data leaves the server; rule identifiers remain administrative.
+        $result = Arr::only($result, ['status', 'summary', 'findings', 'requires_medical_authorization',
+            'requires_risk_acknowledgement', 'requires_acknowledgement']);
+        $result['findings'] = array_map(fn ($finding) => Arr::only($finding,
+            ['field', 'severity', 'observation_type', 'message', 'calculation', 'suggestion', 'suggested_changes']), $result['findings'] ?? []);
+
+        return $result;
     }
 
     public function resultForDisplay(ClinicalReview $review): array
@@ -345,9 +352,40 @@ class ClinicalReviewService
             if ($ids !== ['SYSTEM'] && (!$ids || collect($ids)->contains(fn ($id) => !($sources->get($id)['reviewed'] ?? false)))) {
                 $finding['suggestion'] = '';
             }
+            $finding['suggestion'] = $this->clinicalSuggestionTerminology((string) ($finding['suggestion'] ?? ''));
         }
         unset($finding);
         return $result;
+    }
+
+    private function clinicalSuggestionTerminology(string $suggestion): string
+    {
+        $startsWithUppercase = preg_match('/^\p{Lu}/u', $suggestion) === 1;
+        $suggestion = preg_replace(
+            ['/\bestas reglas\b/iu', '/\besta regla\b/iu', '/\blas reglas\b/iu', '/\bla regla\b/iu', '/\breglas\b/iu', '/\bregla\b/iu'],
+            ['estos parámetros', 'este parámetro', 'los parámetros', 'el parámetro', 'parámetros', 'parámetro'],
+            $suggestion
+        );
+
+        $suggestion = preg_replace(
+            [
+                '/\bparámetro clínica\b/iu', '/\bparámetro química\b/iu', '/\bparámetro matemática\b/iu',
+                '/\bparámetro activa\b/iu', '/\bparámetro aprobada\b/iu', '/\bparámetro determinística\b/iu',
+                '/\bparámetros clínicas\b/iu', '/\bparámetros químicas\b/iu', '/\bparámetros matemáticas\b/iu',
+                '/\bparámetros activas\b/iu', '/\bparámetros aprobadas\b/iu', '/\bparámetros determinísticas\b/iu',
+            ],
+            [
+                'parámetro clínico', 'parámetro químico', 'parámetro matemático',
+                'parámetro activo', 'parámetro aprobado', 'parámetro determinístico',
+                'parámetros clínicos', 'parámetros químicos', 'parámetros matemáticos',
+                'parámetros activos', 'parámetros aprobados', 'parámetros determinísticos',
+            ],
+            $suggestion
+        );
+
+        return $startsWithUppercase && $suggestion !== ''
+            ? mb_strtoupper(mb_substr($suggestion, 0, 1)).mb_substr($suggestion, 1)
+            : $suggestion;
     }
 
     private function isParameterFinding(array $finding): bool
@@ -377,11 +415,12 @@ class ClinicalReviewService
         if ($requiresAuthorization) {
             $data = Validator::make($request->all(), [
                 'medical_authorization.doctor_name' => 'required|string|min:3|max:255',
-                'medical_authorization.doctor_license' => 'required|string|min:3|max:50',
+                'medical_authorization.doctor_license' => ['required', 'string', 'min:3', 'max:50', 'regex:/^[0-9]+$/'],
                 'medical_authorization.risk_accepted' => 'accepted',
             ], [
                 'required' => 'Captura :attribute para registrar la autorizacion medica.',
                 'accepted' => 'Confirma que el medico conoce las advertencias y acepta continuar bajo responsabilidad profesional.',
+                'medical_authorization.doctor_license.regex' => 'La cedula profesional debe contener únicamente números.',
             ], [
                 'medical_authorization.doctor_name' => 'nombre del medico', 'medical_authorization.doctor_license' => 'cedula profesional',
                 'medical_authorization.risk_accepted' => 'la aceptacion del riesgo',

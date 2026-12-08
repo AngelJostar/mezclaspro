@@ -81,7 +81,8 @@ class ClinicalRuleEvaluator
             $mixtureFindings = $this->prioritizeDependentFindings($mixtureFindings);
             $mixtureFindings = $this->coordinateConflictingSuggestions($mixtureFindings, $facts);
             foreach ($mixtureFindings as &$finding) {
-                unset($finding['_group'], $finding['_configuration'], $finding['_result']);
+                $finding = $this->inCapturedUnits($finding, $facts);
+                unset($finding['_group'], $finding['_configuration'], $finding['_result'], $finding['_coordinated_dose']);
             }
             unset($finding);
             array_push($findings, ...$mixtureFindings);
@@ -106,6 +107,8 @@ class ClinicalRuleEvaluator
             'active_component_names' => [],
             'group_component_names' => [],
             'group_fields' => [],
+            'milliliter_captures' => [],
+            'components_by_field' => [],
             'group_input_fields' => [],
             'group_captured_values' => [],
             'group_input_units' => [],
@@ -132,6 +135,10 @@ class ClinicalRuleEvaluator
             $name = $this->normalize((string) ($component['medicine'] ?? ''));
             $group = $component['composition_group'] ?? $this->group($category, $name);
             $field = (string) ($component['field'] ?? 'observaciones');
+            $facts['components_by_field'][$field] = $component;
+            if (($component['capture_mode'] ?? null) === 'ml') {
+                $facts['milliliter_captures'][$field] = $component;
+            }
             $total = (float) ($component['total_amount'] ?? $component['quantity'] ?? 0);
             $dose = ($component['weight_factor_applied'] ?? false)
                 ? (float) ($component['quantity'] ?? 0)
@@ -388,7 +395,7 @@ class ClinicalRuleEvaluator
                     return 'Primero ajusta el volumen total a '.round($projectedVolume, 4).' mL. '
                         .'Con ese volumen, el resultado proyectado es '.round((float) $projectedResult['value'], 4).' '.$unit
                         .' y cumple el criterio '.$this->criterion($configuration)
-                        .'; no necesitas modificar este componente por esta regla.';
+                        .'; no necesitas modificar este componente por este parámetro.';
                 }
                 $facts = $projectedFacts;
                 $result = $projectedResult;
@@ -457,7 +464,7 @@ class ClinicalRuleEvaluator
             }
 
             return $withProjection('La dosis de '.$component.' actualmente es '.round($value, 4).' '.$unit
-                .'. Para cumplir esta regla debe ajustarse a '.round($target, 4).' '.$unit.' ('
+                .'. Para cumplir este parámetro debe ajustarse a '.round($target, 4).' '.$unit.' ('
                 .$action.' '.round(abs($difference), 4).' '.$unit
                 .'). Captura el valor ajustado en '.$component.' y confirma el cambio con el profesional responsable.');
         }
@@ -863,6 +870,7 @@ class ClinicalRuleEvaluator
             $findings[$percentageIndex]['suggestion'] = 'Ajuste conjunto para '.$component.': captura '
                 .round($doseTarget, 4).' '.$unit.' y un volumen total '.$volumeCondition.'.';
             if ($volumeTarget !== null) {
+                $findings[$percentageIndex]['_coordinated_dose'] = $directConfig;
                 $findings[$percentageIndex]['suggested_changes'] = [
                     ['field' => $findings[$percentageIndex]['field'], 'value' => round($doseTarget, 4)],
                     ['field' => 'volumen_total', 'value' => round($volumeTarget, 4)],
@@ -873,6 +881,108 @@ class ClinicalRuleEvaluator
         }
 
         return $findings;
+    }
+
+    private function inCapturedUnits(array $finding, array $facts): array
+    {
+        $group = $finding['_group'];
+        $fields = array_unique($facts['group_input_fields'][$group] ?? []);
+        if ($group === 'calcium_phosphate') {
+            $fields = array_unique(array_merge($facts['group_input_fields']['calcium'] ?? [], $facts['group_input_fields']['phosphate'] ?? []));
+        }
+        $captures = array_intersect_key($facts['milliliter_captures'], array_flip($fields));
+        if (!$captures) return $finding;
+
+        $changes = $finding['suggested_changes'];
+        $finding['suggested_changes'] = [];
+        $finding['suggestion'] = '';
+        if (!($finding['_coordinated_dose'] ?? false)) {
+            $configuration = $finding['_configuration'];
+            $source = $configuration['source_variable'];
+            $projectedVolume = $facts['suggested_total_volume_ml'] ?? null;
+            $changes = [];
+            $updates = [];
+            if ($projectedVolume !== null) {
+                data_set($facts, 'mixture.total_volume_ml', $projectedVolume);
+                $changes[] = ['field' => 'volumen_total', 'value' => $projectedVolume];
+                $updates[] = 'Volumen total: '.$projectedVolume.' mL';
+            }
+            $result = $this->mathematical->evaluate($configuration, $facts);
+            if ($result['incomplete']) return $finding;
+            if (!$result['passed']) {
+                $current = (float) $result['value'];
+                $target = $configuration['formula_template'] === 'volume_capacity_per_1000_ml'
+                    ? $result['comparison_value']
+                    : $this->failedNumericTarget($configuration, $current);
+                if ($current <= 0 || $target === null || $target <= 0) return $finding;
+
+                $increase = $target >= $current;
+                $strict = in_array($configuration['operator'], ['<', '>'], true);
+                $ratios = [];
+                foreach ($fields as $field) {
+                    $component = $facts['components_by_field'][$field];
+                    $captured = (float) ($component['captured_quantity'] ?? $component['quantity']);
+                    $unit = $component['captured_unit'] ?? $component['unit'];
+                    $value = $this->safeCaptureTarget(round($captured * $target / $current, 10), $increase, $strict);
+                    if ($captured <= 0 || $value <= 0 || $value > 1000000) return $finding;
+
+                    $ratios[] = $value / $captured;
+                    $changes[] = ['field' => $field, 'value' => $value];
+                    $updates[] = $component['medicine'].': '.$captured.' → '.$value.' '.$unit;
+                }
+
+                // A total with positive contributions scales between the smallest and largest row ratios.
+                $originalSource = (float) data_get($facts, $source);
+                foreach ([min($ratios), max($ratios)] as $ratio) {
+                    data_set($facts, $source, $originalSource * $ratio);
+                    if (!$this->mathematical->evaluate($configuration, $facts)['passed']) return $finding;
+                }
+            }
+            if ($changes) {
+                $finding['suggested_changes'] = $changes;
+                $finding['suggestion'] = implode('. ', $updates).'.';
+            }
+            return $finding;
+        }
+
+        if (count($fields) !== 1) return $finding;
+        $capture = reset($captures);
+        $configuration = $finding['_configuration'];
+        $direct = $finding['_coordinated_dose'];
+        $updates = [];
+        $ratio = 1.0;
+        foreach ($changes as &$change) {
+            if ($change['field'] === 'volumen_total') {
+                data_set($facts, 'mixture.total_volume_ml', $change['value']);
+                $updates[] = 'Volumen total: '.$change['value'].' mL';
+                continue;
+            }
+            if ($change['field'] !== $capture['field']) return $finding;
+
+            $value = (float) $change['value'];
+            if (!$capture['weight_factor_applied']) {
+                $value *= $facts['patient']['weight_kg'];
+            }
+            $value *= $capture['ml_per_unit'];
+
+            $change['value'] = $this->safeCaptureTarget($value, $value > $capture['captured_quantity'], false);
+            if ($change['value'] <= 0 || $change['value'] > 1000000) return $finding;
+            $ratio = $change['value'] / $capture['captured_quantity'];
+            $updates[] = $capture['medicine'].': '.$capture['captured_quantity'].' → '.$change['value'].' mL';
+        }
+        unset($change);
+        $sources = array_unique([$configuration['source_variable'], $direct['source_variable']]);
+        foreach ($sources as $source) {
+            data_set($facts, $source, (float) data_get($facts, $source) * $ratio);
+        }
+        if (!$this->mathematical->evaluate($configuration, $facts)['passed']
+            || !$this->mathematical->evaluate($direct, $facts)['passed']) {
+            return $finding;
+        }
+
+        $finding['suggested_changes'] = $changes;
+        $finding['suggestion'] = implode('. ', $updates).'.';
+        return $finding;
     }
 
     private function failedNumericTarget(array $configuration, float $value): ?float

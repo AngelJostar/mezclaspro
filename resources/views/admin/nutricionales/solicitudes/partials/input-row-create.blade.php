@@ -1,6 +1,9 @@
 @php
     $fieldName = 'i_' . $input->input_id . '_' . $input->unidad;
     $oldValue = old($fieldName);
+    $offersMl = \App\Services\NutritionComponentQuantity::offersMilliliters(
+        (int) $input->input_id, (int) $input->category_id, (string) $input->unidad, (float) $input->mult, (float) $input->div
+    );
 
     $presentations = $input->presentations_disponibles ?? collect();
     $presentation = null;
@@ -49,6 +52,17 @@
                 <x-input-solicitud type="number" class="min-w-0 w-full" value="{{ $oldValue }}" name="{{ $fieldName }}"
                     id="{{ $fieldName }}" step="0.0001" min="0" max="1000000" placeholder="" />
 
+                @if ($offersMl)
+                    <select name="nutrition_capture_unit[{{ $input->input_id }}]" data-nutrition-capture-unit
+                        aria-label="Unidad de captura de {{ $input->description }}"
+                        class="shrink-0 rounded-md border-gray-300 py-1 pl-2 pr-8 text-sm">
+                        <option value="catalog" data-original-unidad="{{ $input->unidad }}"
+                            @class(['unidad-span' => in_array($input->category_id, [1, 2, 3]), 'unidad-span-electrolitos' => $input->category_id == 4])
+                            @selected(old('nutrition_capture_unit.'.$input->input_id) !== 'ml')>{{ $input->unidad }}</option>
+                        <option value="ml" @selected(old('nutrition_capture_unit.'.$input->input_id) === 'ml')>mL</option>
+                    </select>
+                @else
+                <input type="hidden" name="nutrition_capture_unit[{{ $input->input_id }}]" value="catalog">
                 <span
                     @if ($input->category_id == 4) data-original-unidad="{{ $input->unidad }}" class="unidad-span-electrolitos inline-flex shrink-0 whitespace-nowrap"
                     @elseif(in_array($input->category_id, [1, 2, 3]))
@@ -56,8 +70,10 @@
                     @else class="inline-flex shrink-0 whitespace-nowrap" @endif>
                     {{ $input->unidad }}
                 </span>
+                @endif
             </div>
         </div>
+        @error($fieldName)<p class="text-sm text-red-700">{{ $message }}</p>@enderror
 
         @hasanyrole('Admin|Super Admin')
             <div>

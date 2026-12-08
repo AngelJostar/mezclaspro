@@ -230,6 +230,52 @@ class ClinicalRuleEvaluatorTest extends TestCase
         $this->assertArrayNotHasKey('calculated', $water);
     }
 
+    public function test_adult_and_pediatric_milliliter_capture_matches_catalog_validation(): void
+    {
+        Category::firstOrCreate(['id' => 2], ['name' => 'Carbohidratos']);
+        Input::forceCreate([
+            'id' => 9003, 'description' => 'GLUCOSA DE PRUEBA', 'is_active' => true,
+            'tipo_input' => 'ambos', 'orden_enum' => 1, 'category_id' => 2,
+            'unidad' => 'g/Kg', 'mult' => 2, 'div' => 1,
+        ]);
+        $this->rule([
+            'code' => 'TEST.ML.DEXTROSE', 'engine' => 'mathematical', 'population' => 'both',
+            'configuration' => [
+                'source_variable' => 'groups.dextrose.dose_g_kg_day',
+                'formula_template' => 'dose_times_weight_percentage_of_volume',
+                'operator' => '>=', 'threshold_value' => 10, 'unit' => '%',
+            ],
+        ]);
+        $payload = app(ClinicalPayload::class);
+        $evaluator = app(ClinicalRuleEvaluator::class);
+        foreach ([
+            ['ADULT', 50, '1990-01-01', 5, 'g/día'],
+            ['INF', 2, '2025-01-01', 2.5, 'g/Kg'],
+        ] as [$population, $weight, $birthDate, $catalogQuantity, $unit]) {
+            $data = [
+                'peso' => $weight, 'fecha_nacimiento' => $birthDate, 'npt' => $population,
+                'volumen_total' => 100, 'via_administracion' => 'Central', 'i_9003_g/Kg' => $catalogQuantity,
+            ];
+            $catalog = $payload->normalize('nutricionales', $data);
+            $byVolume = array_replace($data, ['i_9003_g/Kg' => 10, 'nutrition_capture_unit' => [9003 => 'ml']]);
+            $ml = $payload->normalize('nutricionales', $byVolume);
+            $original = $catalog['mixtures'][0]['components'][0];
+            $converted = $ml['mixtures'][0]['components'][0];
+            foreach (['quantity', 'total_amount', 'volume_ml', 'unit'] as $key) {
+                $this->assertSame($original[$key], $converted[$key]);
+            }
+            $this->assertSame($unit, $original['captured_unit']);
+            $this->assertSame('mL', $converted['captured_unit']);
+            $this->assertSame(10.0, $converted['captured_quantity']);
+            $finding = $evaluator->evaluate($ml)['findings'][0];
+            $this->assertSame($evaluator->evaluate($catalog)['evaluations'], $evaluator->evaluate($ml)['evaluations']);
+            $this->assertStringContainsString('10 → 20 mL', $finding['suggestion']);
+            $this->assertSame([['field' => 'i_9003_g/Kg', 'value' => 20.0]], $finding['suggested_changes']);
+            $byVolume['i_9003_g/Kg'] = $finding['suggested_changes'][0]['value'];
+            $this->assertSame([], $evaluator->evaluate($payload->normalize('nutricionales', $byVolume))['findings']);
+        }
+    }
+
     private function rule(array $attributes): ValidationRule
     {
         return ValidationRule::create(array_merge([

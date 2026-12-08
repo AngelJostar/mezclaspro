@@ -36,7 +36,8 @@
         $bolsaSeleccionadaId = $bolsaEvaSolicitud->input_id;
     }
 
-    $renderInputRow = function ($input) use ($inputs_solicitud) {
+    $originalCaptures = collect($inputs_solicitud)->keyBy('input_id');
+    $renderInputRow = function ($input) use ($inputs_solicitud, $originalCaptures) {
         $inputValue = old('i_' . $input->input_id, renderInputSection($input->input_id, $inputs_solicitud));
         $hasData = $inputValue !== null && $inputValue !== '';
 
@@ -76,6 +77,7 @@
 
         return [
             'inputValue' => $inputValue,
+            'originalCapture' => $originalCaptures->get($input->input_id),
             'hasData' => $hasData,
             'presentation' => $presentation,
             'presentationId' => old('p_' . $input->input_id, $presentation?->id),
@@ -358,13 +360,18 @@
                                 <div class="flex w-full min-w-0 items-center gap-1">
                                     <x-input-solicitud type="number" class="min-w-0 w-full"
                                         value="{{ $row['inputValue'] }}" name="i_{{ $input->input_id }}"
-                                        id="i_{{ $input->input_id }}" step="0.0001" />
+                                        id="i_{{ $input->input_id }}" step="{{ $row['originalCapture']?->captured_unit === 'mL' ? 'any' : '0.0001' }}" />
 
                                     <span class="{{ $unidadClass }} inline-flex shrink-0 items-center whitespace-nowrap"
                                         @if ($unidadData !== '') data-original-unidad="{{ $unidadData }}" @endif>
                                         {{ $input->unidad }}
                                     </span>
                                 </div>
+                                @if ($row['originalCapture']?->captured_unit)
+                                    <p class="text-xs text-gray-600">
+                                        Captura original del hospital: {{ $row['originalCapture']->captured_quantity }} {{ $row['originalCapture']->captured_unit }}
+                                    </p>
+                                @endif
                             </div>
 
                             <div class="flex flex-col" style="min-width: 105px; flex: 0 1 105px;">

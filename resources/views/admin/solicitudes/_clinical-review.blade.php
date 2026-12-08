@@ -29,7 +29,8 @@
                     <input name="medical_authorization[doctor_name]" type="text" required minlength="3" maxlength="255" autocomplete="off" disabled>
                 </label>
                 <label>Cedula profesional*
-                    <input name="medical_authorization[doctor_license]" type="text" required minlength="3" maxlength="50" autocomplete="off" disabled>
+                    <input name="medical_authorization[doctor_license]" type="text" inputmode="numeric" pattern="[0-9]+"
+                        data-medical-authorization-license required minlength="3" maxlength="50" autocomplete="off" disabled>
                 </label>
             </div>
             <label class="clinical-authorization-confirmation">

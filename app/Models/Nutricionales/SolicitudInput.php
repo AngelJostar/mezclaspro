@@ -17,6 +17,8 @@ class SolicitudInput extends Model
         'valor',
         'valor_sobrellenado',
         'valor_ml',
+        'captured_quantity',
+        'captured_unit',
         'solicitud_id',
         'precio_ml',
     ];

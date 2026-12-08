@@ -54,6 +54,7 @@ el sistema unificara ambos resultados y mostrara una sola observacion con la rec
 no dupliques el hallazgo. Para los demas casos limita tu aportacion a los aspectos cualitativos sustentados por sources.
 En suggestion escribe SOLO un cambio concreto para cumplir el criterio aplicable del manual maestro o protocolo revisado.
 Indica campo, valor actual, valor/rango o condicion requerida, unidades y seccion de la fuente. Usa texto plano, sin HTML.
+Para un componente con capture_mode=ml, usa captured_quantity y expresa cualquier ajuste de captura en mL. Si no puedes verificar la equivalencia usando ml_per_unit y la unidad normalizada, omite la sugerencia.
 Usa siempre el nombre visible del medicamento o componente incluido en case; nunca muestres identificadores internos como i_8_g, c_33 o similares.
 Cuando el ajuste sea numerico, indica tambien la diferencia exacta que debe aumentar o disminuir y el valor final que debe capturarse.
 No uses como sugerencias avisos genericos de consultar al profesional, confirmar una fuente, verificar evidencia o volver a validar.

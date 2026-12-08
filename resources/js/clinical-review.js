@@ -270,6 +270,10 @@ function bind(form) {
     };
     form.addEventListener('input', changed);
     form.addEventListener('change', changed);
+    state.authorization?.querySelector('[data-medical-authorization-license]')?.addEventListener('input', event => {
+        const digits = event.target.value.replace(/\D+/g, '');
+        if (event.target.value !== digits) event.target.value = digits;
+    });
     form.addEventListener('invalid', event => {
         markField(form, event.target.name, true);
         state.fieldError = true;

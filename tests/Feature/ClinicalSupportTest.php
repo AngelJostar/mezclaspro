@@ -347,6 +347,8 @@ class ClinicalSupportTest extends TestCase
                     $this->assertArrayNotHasKey($key, $response['result']);
                 }
                 $this->assertArrayNotHasKey('source_ids', $response['result']['findings'][0]);
+                $this->assertArrayNotHasKey('rule_code', $response['result']['findings'][0]);
+                $this->assertArrayNotHasKey('composition_code', $response['result']['findings'][0]);
                 $this->assertArrayNotHasKey('internal_debug', $response['result']['findings'][0]);
                 $this->assertStringNotContainsString('INTERNAL_', json_encode($response));
             }
@@ -368,6 +370,10 @@ class ClinicalSupportTest extends TestCase
         $this->assertFalse($data['can_view_internal']);
         $this->assertArrayNotHasKey('sources', $data['result']);
         $this->assertArrayNotHasKey('technical_issues', $data['result']);
+        foreach ($data['result']['findings'] as $finding) {
+            $this->assertArrayNotHasKey('rule_code', $finding);
+            $this->assertArrayNotHasKey('composition_code', $finding);
+        }
         $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
         $this->assertTrue($response->headers->hasCacheControlDirective('private'));
     }
@@ -1070,7 +1076,7 @@ class ClinicalSupportTest extends TestCase
 
     private function medicalAuthorization(): array
     {
-        return ['doctor_name' => 'MEDICO FICTICIO PRIVADO', 'doctor_license' => 'CEDULA-PRUEBA', 'risk_accepted' => '1'];
+        return ['doctor_name' => 'MEDICO FICTICIO PRIVADO', 'doctor_license' => '12345678', 'risk_accepted' => '1'];
     }
 
     public function test_suggestion_policy_migration_preserves_custom_profile_activation_and_sources(): void
@@ -1153,6 +1159,7 @@ class ClinicalSupportTest extends TestCase
         foreach ([[], ['doctor_name' => 'Medico de prueba'], ['doctor_license' => 'CEDULA-PRUEBA'],
             array_replace($this->medicalAuthorization(), ['doctor_name' => 'AB']),
             array_replace($this->medicalAuthorization(), ['doctor_license' => '']),
+            array_replace($this->medicalAuthorization(), ['doctor_license' => 'ABC123']),
             array_replace($this->medicalAuthorization(), ['risk_accepted' => '0'])] as $authorization) {
             try { $service->requireSubmission($this->request($data + ['medical_authorization' => $authorization]), 'nutricionales'); $this->fail('Incomplete authorization accepted'); }
             catch (ValidationException $e) { $this->assertNotEmpty($e->errors()); }
@@ -1169,9 +1176,9 @@ class ClinicalSupportTest extends TestCase
             $this->assertArrayNotHasKey($removed, $review->fresh()->medical_authorization);
         }
         Livewire::test(AgentCenter::class)->call('selectAgent', (string) $this->agent->id)
-            ->assertDontSee('MEDICO FICTICIO PRIVADO')->assertDontSee('CEDULA-PRUEBA');
+            ->assertDontSee('MEDICO FICTICIO PRIVADO')->assertDontSee('12345678');
         $this->assertSame('MEDICO FICTICIO PRIVADO', $review->fresh()->medical_authorization['doctor_name']);
-        $this->assertSame('CEDULA-PRUEBA', $review->fresh()->medical_authorization['doctor_license']);
+        $this->assertSame('12345678', $review->fresh()->medical_authorization['doctor_license']);
         $this->assertSame(456, $review->fresh()->record_id);
         $this->assertStringNotContainsString('MEDICO FICTICIO', DB::table('clinical_reviews')->value('medical_authorization'));
         Http::assertSent(fn ($request) => !str_contains($request['input'], 'MEDICO FICTICIO'));

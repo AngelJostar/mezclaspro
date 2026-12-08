@@ -447,6 +447,9 @@
                         if (!input || input.disabled) return sum;
 
                         const quantity = Number.parseFloat(input?.value || '0');
+                        if (card.querySelector('[data-nutrition-capture-unit]')?.value === 'ml') {
+                            return Number.isFinite(quantity) && quantity > 0 ? sum + quantity : sum;
+                        }
                         const multiplier = Number.parseFloat(card.dataset.mult || '0');
                         const divisor = Number.parseFloat(card.dataset.div || '0');
                         const category = Number.parseInt(card.dataset.categoryId || '0', 10);
@@ -492,6 +495,15 @@
                 nptSelect?.addEventListener('change', validateTotalVolume);
                 form.querySelectorAll('[data-nutrition-component] input[name^="i_"]').forEach((input) => {
                     input.addEventListener('input', validateTotalVolume);
+                });
+                form.querySelectorAll('[data-nutrition-capture-unit]').forEach((select) => {
+                    select.addEventListener('change', () => {
+                        const quantity = select.closest('[data-nutrition-component]').querySelector('input[name^="i_"]');
+                        // A quantity typed in one unit must not be reused as-is in another.
+                        quantity.value = '';
+                        form.querySelector('[data-clinical-result]')?.replaceChildren();
+                        validateTotalVolume();
+                    });
                 });
 
                 form.addEventListener('submit', function(event) {
