@@ -1,0 +1,11 @@
+✔ blue assignment buttons open expandable institutions, existing lists and unassigned hospitals on desktop/mobile (1673.8295ms)
+✔ search preserves selection, group/all selection includes already assigned hospitals and saves only changes (665.1182ms)
+✔ failed save keeps the popup and draft; cancelling and reopening restores persisted assignments (565.3639ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3896.7581

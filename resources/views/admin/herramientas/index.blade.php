@@ -1,12 +1,10 @@
 <x-admin-layout>
     @php
         $toolSections = ['reportes', 'conciliacion', 'facturacion', 'pagos'];
-        $requestedSection = request()->query('seccion', 'reportes');
-        $selectedSection = is_string($requestedSection) && in_array($requestedSection, $toolSections, true)
-            ? $requestedSection : 'reportes';
         $toolLinks = [];
+        $hospitalFilter = $institutionView ? ['institution_hospital' => request()->attributes->get('institution_hospital') ?? ''] : [];
         foreach ($toolSections as $section) {
-            $toolLinks[$section] = route('admin.herramientas.index', ['seccion' => $section]);
+            $toolLinks[$section] = route('admin.herramientas.index', ['seccion' => $section] + $hospitalFilter);
         }
     @endphp
 
@@ -17,15 +15,22 @@
         'administrationLinks' => $toolLinks,
         'navigationLabel' => 'Secciones de herramientas',
     ])
+    @if ($activity !== null)
+        @include('admin.herramientas._institution-activity')
+    @endif
+    @if ($payments !== null)
+        @include('admin.herramientas._institution-payments')
+    @endif
     @if ($selectedSection === 'facturacion')
         <section class="hospital-tools mt-6" aria-labelledby="client-billing-title">
             <div class="ht-log-heading"><h2 id="client-billing-title">Facturación</h2></div>
             <div class="ht-table-scroll" data-sticky-x-position="viewport" tabindex="0" aria-label="Facturación del hospital">
                 <table class="ht-table" style="min-width: 1900px">
-                    <thead><tr><th>No. de remisión</th><th>Nombre del médico</th><th>Nombre del paciente</th><th>Fecha de remisión</th><th>Cantidad</th><th>Unidad</th><th>Descripción</th><th>Precio unitario IVA incluido</th><th>Precio total IVA incluido</th><th>Conciliable</th><th>Folio factura UUID</th><th>Folio factura interno</th><th>Fecha de factura</th></tr></thead>
+                    <thead><tr>@if ($institutionView)<th>Hospital</th>@endif<th>No. de remisión</th><th>Nombre del médico</th><th>Nombre del paciente</th><th>Fecha de remisión</th><th>Cantidad</th><th>Unidad</th><th>Descripción</th><th>Precio unitario IVA incluido</th><th>Precio total IVA incluido</th><th>Conciliable</th><th>Folio factura UUID</th><th>Folio factura interno</th><th>Fecha de factura</th></tr></thead>
                     <tbody>
                         @forelse ($billingRecords as $item)
                             <tr>
+                                @if ($institutionView)<td>{{ $item['hospital']?->name }}</td>@endif
                                 <td>{{ $item['remision'] }}</td><td>{{ $item['medico'] }}</td><td>{{ $item['patient_name'] }}</td><td class="ht-nowrap">{{ $item['fecha'] }}</td>
                                 <td>@foreach ($item['quantity_lines'] as $quantity)<div>{{ $quantity }}</div>@endforeach</td>
                                 <td>@foreach ($item['sale_unit_lines'] as $unit)<div>{{ $unit }}</div>@endforeach</td>
@@ -36,7 +41,7 @@
                                 <td>{{ $item['billing']?->fecha_facturacion ?: '—' }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="13" class="ht-empty">No hay registros de facturación.</td></tr>
+                            <tr><td colspan="{{ $institutionView ? 14 : 13 }}" class="ht-empty">No hay registros de facturación.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -64,7 +69,20 @@
         @endpush
         <section class="hospital-tools client-conciliation-panel mt-6" aria-labelledby="client-conciliation-title" data-client-conciliation>
             <div class="ht-log-heading"><h2 id="client-conciliation-title">Solicitudes de conciliación</h2></div>
-            <p class="mb-4 text-sm">Puedes solicitar cambios en los periodos recibidos. Su autorización corresponde exclusivamente al personal de PROMESA Prodifem.</p>
+            @if ($institutionView)
+                <p class="mb-3 text-sm">Consulta los envíos de Prodifem y los envíos y respuestas de tus hospitales.</p>
+                <nav class="mb-4 flex flex-wrap gap-2" aria-label="Origen de la conciliación">
+                    @foreach (['todas' => 'Todas', 'sent' => 'De Prodifem', 'received' => 'De los hospitales'] as $key => $label)
+                        <a href="{{ route('admin.herramientas.index', ['seccion' => 'conciliacion', 'origen' => $key] + $hospitalFilter) }}"
+                           @if ($direction === $key) aria-current="page" @endif
+                           class="rounded-md border px-3 py-2 text-sm {{ $direction === $key ? 'bg-azul-prodifem text-white' : 'bg-white text-blue-900' }}">
+                            {{ $label }} ({{ $key === 'todas' ? array_sum($directionCounts) : ($directionCounts[$key] ?? 0) }})
+                        </a>
+                    @endforeach
+                </nav>
+            @else
+                <p class="mb-4 text-sm">Puedes solicitar cambios en los periodos recibidos. Su autorización corresponde exclusivamente al personal de PROMESA Prodifem.</p>
+            @endif
             <p data-client-conciliation-feedback role="status" hidden></p>
             <div class="ht-table-scroll" data-sticky-x-position="viewport" tabindex="0" aria-label="Solicitudes de conciliación">
                 <table class="ht-table">
@@ -79,7 +97,7 @@
                                 <td>{{ $submission->folio() }}</td>
                                 <td class="ht-nowrap">{{ $submission->created_at->format('d/m/Y H:i') }}</td>
                                 <td>{{ $submission->hospital_name }}</td>
-                                <td>{{ $submission->sender_name }}</td>
+                                <td>{{ $submission->sender_name }}@if ($institutionView)<small class="block">{{ $submission->direction === 'sent' ? 'Prodifem → Hospital' : 'Hospital → Prodifem' }}</small>@endif</td>
                                 <td>{{ $submission->periodLabel() }}</td>
                                 <td class="ht-nowrap">{{ \App\Services\HospitalConciliationSummary::money($summary['total']['amount_cents']) }}</td>
                                 <td class="ht-nowrap"><button type="button" class="ht-view" data-client-detail-open data-url="{{ route('admin.herramientas.conciliaciones.detail', $submission) }}">Ver</button></td>

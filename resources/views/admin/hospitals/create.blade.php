@@ -1,12 +1,5 @@
 <x-admin-layout>
     @php
-        $states = [
-            'Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche', 'Chiapas',
-            'Chihuahua', 'Ciudad de Mexico', 'Coahuila', 'Colima', 'Durango', 'Estado de Mexico',
-            'Guanajuato', 'Guerrero', 'Hidalgo', 'Jalisco', 'Michoacan', 'Morelos', 'Nayarit',
-            'Nuevo Leon', 'Oaxaca', 'Puebla', 'Queretaro', 'Quintana Roo', 'San Luis Potosi',
-            'Sinaloa', 'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatan', 'Zacatecas',
-        ];
         $days = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo'];
         $selectedDays = old('operation_days', old('operation_days_submitted') ? [] : $days);
         $inputClass = 'mt-0.5 h-8 w-full rounded border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:ring-blue-500';
@@ -157,40 +150,10 @@
                     <fieldset class="mt-5 border-t border-gray-200 pt-4">
                         <legend class="text-sm font-semibold text-gray-900">Ubicaci&oacute;n</legend>
                         <div class="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-4">
-                            <label class="{{ $labelClass }}">
-                                Pa&iacute;s <span class="text-red-600">*</span>
-                                <input name="country" value="{{ old('country', 'México') }}" required class="{{ $inputClass }}">
-                            </label>
-
-                            <label class="{{ $labelClass }}">
-                                Estado <span class="text-red-600">*</span>
-                                <select name="state" required class="{{ $inputClass }}">
-                                    <option value="">Selecciona un estado</option>
-                                    @foreach ($states as $stateOption)
-                                        <option value="{{ $stateOption }}" @selected(old('state') === $stateOption)>{{ $stateOption }}</option>
-                                    @endforeach
-                                </select>
-                            </label>
-
-                            <label class="{{ $labelClass }}">
-                                Municipio o alcald&iacute;a <span class="text-red-600">*</span>
-                                <input name="municipality" value="{{ old('municipality') }}" required class="{{ $inputClass }}">
-                            </label>
-
-                            <label class="{{ $labelClass }}">
-                                C&oacute;digo postal <span class="text-red-600">*</span>
-                                <input name="postal_code" value="{{ old('postal_code') }}" required maxlength="10" class="{{ $inputClass }}">
-                            </label>
-
-                            <label class="{{ $labelClass }}">
-                                Colonia
-                                <input name="neighborhood" value="{{ old('neighborhood') }}" class="{{ $inputClass }}">
-                            </label>
-
-                            <label class="{{ $labelClass }} md:col-span-2">
-                                Calle y n&uacute;mero <span class="text-red-600">*</span>
-                                <input name="street_number" value="{{ old('street_number') }}" required class="{{ $inputClass }}">
-                            </label>
+                            <div class="md:col-span-4">
+                                <span class="{{ $labelClass }}">Dirección completa <span class="text-red-600">*</span></span>
+                                @include('admin.hospitals.partials.address-input', ['openAddressOnLoad' => true])
+                            </div>
 
                             <label class="{{ $labelClass }}">
                                 Link de ubicaci&oacute;n de Google Maps
@@ -372,6 +335,7 @@
                 </div>
             </div>
         </form>
+        @include('admin.hospitals.partials.address-dialog')
     </section>
 
     @push('js')

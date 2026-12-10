@@ -58,9 +58,8 @@
 
         <div class="hospital-edit-grid hospital-edit-location">
             <div class="hospital-edit-field hospital-edit-address">
-                <label for="hospital_address">Direcci&oacute;n</label>
-                <input id="hospital_address" name="adress" required maxlength="400"
-                    value="{{ old('adress', $hospital->adress) }}">
+                <span>Dirección completa</span>
+                @include('admin.hospitals.partials.address-input')
             </div>
             <div class="hospital-edit-field">
                 <label for="google_maps_url">Ubicaci&oacute;n en Google Maps</label>
@@ -74,11 +73,6 @@
                         <i data-hospital-icon="external-link" aria-hidden="true"></i>
                     </a>
                 </div>
-            </div>
-            <div class="hospital-edit-field">
-                <label for="country">Pa&iacute;s</label>
-                <input id="country" name="country" required maxlength="100"
-                    value="{{ old('country', $hospital->country ?: 'México') }}">
             </div>
         </div>
 
@@ -131,6 +125,7 @@
             <button type="submit">Actualizar hospital</button>
         </div>
     </form>
+    @include('admin.hospitals.partials.address-dialog')
 
     @push('css')
         <style>

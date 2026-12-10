@@ -1,0 +1,175 @@
+{
+  "file": "C:\\laragon\\www\\mezclaspro\\output\\documentos\\Expediente-tecnico-Prodifem\\Descripcion-y-caracteristicas-requeridas-del-sistema-hospitalario.docx",
+  "reference_sha256": "1aeafc7ad3c845da982543d45abbae7e0994e8004fe86dca7fdc99c407de5c80",
+  "requirements": [
+    [
+      "RF01",
+      "Organización por institución y hospital"
+    ],
+    [
+      "RF02",
+      "Permisos por usuario"
+    ],
+    [
+      "RF03",
+      "Separación de información"
+    ],
+    [
+      "RF04",
+      "Consulta institucional"
+    ],
+    [
+      "RF05",
+      "Captura de solicitudes"
+    ],
+    [
+      "RF06",
+      "Catálogos y condiciones asignadas"
+    ],
+    [
+      "RF07",
+      "Archivos adjuntos"
+    ],
+    [
+      "RF08",
+      "Bandejas y búsqueda"
+    ],
+    [
+      "RF09",
+      "Detalle y continuidad documental"
+    ],
+    [
+      "RF10",
+      "Estados y avisos"
+    ],
+    [
+      "RF11",
+      "Acceso móvil"
+    ],
+    [
+      "RF12",
+      "Funciones móviles del hospital"
+    ],
+    [
+      "RF13",
+      "Consistencia entre canales"
+    ],
+    [
+      "RF14",
+      "Condiciones de uso móvil"
+    ],
+    [
+      "RF15",
+      "Identificación de entregas"
+    ],
+    [
+      "RF16",
+      "Estados del envío"
+    ],
+    [
+      "RF17",
+      "Mapa y ubicación"
+    ],
+    [
+      "RF18",
+      "Vigencia del rastreo"
+    ],
+    [
+      "RF19",
+      "Evidencia de recepción"
+    ],
+    [
+      "RF20",
+      "Periodos independientes por hospital"
+    ],
+    [
+      "RF21",
+      "Datos del periodo"
+    ],
+    [
+      "RF22",
+      "Respuesta hospitalaria"
+    ],
+    [
+      "RF23",
+      "Seguimiento de cambios"
+    ],
+    [
+      "RF24",
+      "Integridad y reintentos"
+    ],
+    [
+      "RF25",
+      "Consulta institucional de conciliaciones"
+    ],
+    [
+      "RF26",
+      "Envíos periódicos y avisos"
+    ],
+    [
+      "RF27",
+      "Catálogo de reportes"
+    ],
+    [
+      "RF28",
+      "Reporte de conciliación"
+    ],
+    [
+      "RF29",
+      "Facturación y pagos"
+    ],
+    [
+      "RF30",
+      "Consistencia de indicadores"
+    ],
+    [
+      "RF31",
+      "Descarga autorizada"
+    ],
+    [
+      "RF32",
+      "Comparativo de nutriciones por paciente"
+    ],
+    [
+      "RF33",
+      "Identificación y calidad del análisis"
+    ],
+    [
+      "RF34",
+      "Autorización de servicios de análisis"
+    ],
+    [
+      "RT01",
+      "Arquitectura e interoperabilidad"
+    ],
+    [
+      "RT02",
+      "Autenticación y sesiones"
+    ],
+    [
+      "RT03",
+      "Control de operaciones"
+    ],
+    [
+      "RT04",
+      "Registro de actividad"
+    ],
+    [
+      "RT05",
+      "Confidencialidad y archivos"
+    ],
+    [
+      "RT06",
+      "Continuidad y recuperación"
+    ],
+    [
+      "RT07",
+      "Capacidad y disponibilidad"
+    ],
+    [
+      "RT08",
+      "Usabilidad y compatibilidad"
+    ]
+  ],
+  "acceptance_cases": 10
+}

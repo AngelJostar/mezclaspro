@@ -76,6 +76,7 @@ class HospitalController extends Controller
 
     private function storeHospital(Request $request, Institucion $institucion)
     {
+        $address = \App\Support\HospitalAddress::validated($request);
         $coordinates = $this->parseCoordinatePair($request->input('coordinates'));
 
         if ($request->filled('coordinates') && $coordinates === null) {
@@ -115,7 +116,6 @@ class HospitalController extends Controller
             'municipality' => ['required', 'string', 'max:150'],
             'postal_code' => ['required', 'string', 'max:10'],
             'neighborhood' => ['nullable', 'string', 'max:150'],
-            'street_number' => ['required', 'string', 'max:255'],
             'contact_name' => ['nullable', 'string', 'max:150'],
             'contact_position' => ['nullable', 'string', 'max:100'],
             'phone' => ['nullable', 'string', 'max:30'],
@@ -142,14 +142,7 @@ class HospitalController extends Controller
         ]);
 
         $data['name'] = $data['name_hp'];
-        $data['adress'] = implode(', ', array_filter([
-            $data['street_number'],
-            $data['neighborhood'] ?? null,
-            $data['municipality'],
-            $data['state'],
-            $data['postal_code'],
-            $data['country'],
-        ]));
+        $data = array_merge($data, $address);
         $data['is_active'] = $request->boolean('is_active', true);
         $data['service_oncology'] = $request->boolean('service_oncology');
         $data['service_antibiotics'] = $request->boolean('service_antibiotics');
@@ -260,12 +253,13 @@ class HospitalController extends Controller
 
     public function update(Request $request, Hospital $hospital)
     {
+        $address = $request->boolean('address_changed')
+            ? \App\Support\HospitalAddress::validated($request) : [];
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'adress' => ['required', 'string', 'max:400'],
             'free_text' => ['nullable', 'string', 'max:10000'],
             'google_maps_url' => ['nullable', 'url:http,https', 'max:2048'],
-            'country' => ['required', 'string', 'max:100'],
+            'address_changed' => ['nullable', 'boolean'],
             'is_active' => ['required', 'boolean'],
             'laboratory_id' => ['nullable', 'integer', 'exists:laboratories,id'],
             'nutri_medicine_list_id' => ['nullable', 'integer', 'exists:nutri_medicine_lists,id'],
@@ -281,18 +275,16 @@ class HospitalController extends Controller
             ],
         ]);
 
-        $hospital->update($request->only([
+        $hospital->update(array_merge($request->only([
             'name',
-            'adress',
             'free_text',
             'google_maps_url',
-            'country',
             'is_active',
             'laboratory_id',
             'nutri_medicine_list_id',
             'onco_medicine_list_id',
             'antibiotic_medicine_list_id',
-        ]));
+        ]), $address));
 
         session()->flash('swal', [
             'title' => 'Hospital actualizado',

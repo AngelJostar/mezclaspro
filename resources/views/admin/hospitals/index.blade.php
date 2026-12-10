@@ -112,7 +112,7 @@
                             </button>
                         </td>
                         <td class="px-6 py-4">
-                            {{ $hospital->adress }}
+                            {{ $hospital->full_address }}
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
                             <form method="POST" action="{{ route('admin.hospitals.toggle-status', $hospital) }}"

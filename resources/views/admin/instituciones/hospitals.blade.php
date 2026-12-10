@@ -125,7 +125,7 @@
                             <th class="px-2 py-3 font-semibold" style="width:176px">Contrase&ntilde;a</th>
                             <th class="px-4 py-3 font-semibold">Clave</th>
                             <th class="px-4 py-3 font-semibold">Tipo de unidad</th>
-                            <th class="px-4 py-3 font-semibold">Municipio</th>
+                            <th class="px-4 py-3 font-semibold">Dirección completa</th>
                             <th class="px-4 py-3 font-semibold">Mezclas habilitadas</th>
                             <th class="px-2 py-3" data-command-column><span class="sr-only">Editar mezclas habilitadas</span></th>
                             <th class="px-4 py-3 font-semibold" data-force-column-filter>Servicios habilitados</th>
@@ -197,7 +197,14 @@
                                 </td>
                                 <td class="px-4 py-3 whitespace-nowrap">{{ $hospital->internal_key ?: '-' }}</td>
                                 <td class="px-4 py-3 whitespace-nowrap">{{ $hospital->unit_type ?: '-' }}</td>
-                                <td class="px-4 py-3 whitespace-nowrap">{{ $hospital->municipality ?: '-' }}</td>
+                                <td class="px-4 py-3" style="min-width:280px;max-width:380px" data-column-filter-value="{{ $hospital->full_address }}">
+                                    <div class="flex items-start gap-2">
+                                        <span style="white-space:normal;overflow-wrap:anywhere">{{ $hospital->full_address ?: 'Sin dirección registrada' }}</span>
+                                        <button type="button" class="hospital-address-edit" data-hospital-address-edit
+                                            data-url="{{ route('admin.instituciones.hospitals.address.edit', [$institucion, $hospital]) }}"
+                                            aria-label="Editar dirección de {{ $hospital->name }}" aria-haspopup="dialog" title="Editar dirección">✎</button>
+                                    </div>
+                                </td>
                                 <td class="px-4 py-3">
                                     <div class="flex w-max flex-nowrap items-center gap-1 whitespace-nowrap">
                                         @if ($hasOncology)
@@ -322,6 +329,7 @@
 
     @include('admin.instituciones.partials.hospital-map')
     @include('admin.instituciones.partials.hospital-field-dialog')
+    @include('admin.hospitals.partials.address-dialog')
     @include('admin.instituciones.partials.enabled-services-dialog')
 
     @push('js')

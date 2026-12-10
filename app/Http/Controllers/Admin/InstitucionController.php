@@ -406,6 +406,7 @@ class InstitucionController extends Controller
                     $subquery->where('hospitals.name', 'like', '%'.$search.'%')
                         ->orWhere('hospitals.internal_key', 'like', '%'.$search.'%')
                         ->orWhere('hospitals.municipality', 'like', '%'.$search.'%')
+                        ->orWhere('hospitals.adress', 'like', '%'.$search.'%')
                         ->orWhereHas('users', fn ($userQuery) => $userQuery
                             ->where('username', 'like', '%'.$search.'%')
                             ->whereHas('roles', fn ($roleQuery) => $roleQuery

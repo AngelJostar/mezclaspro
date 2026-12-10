@@ -41,7 +41,9 @@ class InstitutionReadOnlyAccess
 
         $ids = $user->accessibleHospitalIds();
         $key = 'institution_hospital.'.$user->id;
-        $selected = $request->has('institution_hospital') ? $request->query('institution_hospital') : $request->session()->get($key);
+        // Tools links carry their own filter. Opening the inbox directly must not inherit an invisible filter from another page.
+        $selected = $request->has('institution_hospital') ? $request->query('institution_hospital')
+            : ($route === 'admin.herramientas.index' ? null : $request->session()->get($key));
         if ($request->has('institution_hospital')) {
             abort_unless($selected === null || $selected === '' || (is_scalar($selected)
                 && ctype_digit((string) $selected) && in_array((int) $selected, $ids, true)), 404);
@@ -72,7 +74,7 @@ class InstitutionReadOnlyAccess
         } elseif (in_array($route, ['admin.oncologicos.mezclas.show', 'admin.oncologicos.mezclas.ordenPreparacion', 'admin.oncologicos.mezclas.inspeccion'], true)) {
             $target = Mezcla::findOrFail($this->id($parameters['mezcla']))->solicitud;
             abort_unless($target, 404);
-        } elseif (in_array($route, ['admin.oncologicos.mezclas.solicitudCompleta', 'admin.oncologicos.mezclas.envio'], true)) {
+        } elseif (in_array($route, ['admin.oncologicos.mezclas.solicitudCompleta', 'admin.oncologicos.mezclas.envio', 'admin.oncologicos.mezclas.remision'], true)) {
             $target = SolicitudOnco::findOrFail($this->id($parameters['solicitud']));
         }
         if ($target) abort_unless($user->canConsultHospital($target->hospital_id), 404);
