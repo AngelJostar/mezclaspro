@@ -31,12 +31,12 @@ class ClientConciliationReview
             && hash_equals($group['version'], $submission->filters['period_content_hash']));
     }
 
-    public function presentation(HospitalConciliationSubmission $submission): array
+    public function presentation(HospitalConciliationSubmission $submission, bool $readOnly = false): array
     {
         $response = $submission->direction === 'sent' ? self::response($submission) : $submission;
         $responses = collect($response?->snapshot ?? [])->keyBy(fn ($row) => $row['kind'].'-'.$row['id']);
         $accepted = ($response?->filters['response_type'] ?? null) === 'accepted';
-        $canRespond = $submission->direction === 'sent' && !$response && count($submission->snapshot) > 0 && $this->currentGroup($submission) !== null;
+        $canRespond = !$readOnly && $submission->direction === 'sent' && !$response && count($submission->snapshot) > 0 && $this->currentGroup($submission) !== null;
         $rows = collect($submission->snapshot)->map(function ($row) use ($responses) {
             $key = $row['kind'].'-'.$row['id'];
             $reply = $responses->get($key);
@@ -64,7 +64,7 @@ class ClientConciliationReview
         $canRespond = $canRespond && !$group['missing_prices'];
         return compact('group', 'canRespond') + [
             'version' => self::version($submission),
-            'responseStatus' => $response ? ($accepted ? 'Aceptada' : 'Con cambios') : null,
+            'responseStatus' => $response && isset($response->filters['source_submission_id']) ? ($accepted ? 'Aceptada' : 'Con cambios') : null,
             'responseBy' => $response?->sender_name, 'responseAt' => $response?->created_at?->format('d/m/Y H:i'),
         ];
     }

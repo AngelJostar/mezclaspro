@@ -36,6 +36,9 @@ class Hospital extends Model
         'postal_code',
         'neighborhood',
         'street_number',
+        'street',
+        'exterior_number',
+        'interior_number',
         'latitude',
         'longitude',
         'utm_zone',
@@ -76,6 +79,19 @@ class Hospital extends Model
         'utm_easting' => 'float',
         'utm_northing' => 'float',
     ];
+
+    public function getFullAddressAttribute(): string
+    {
+        if (filled($this->street)) {
+            return \App\Support\HospitalAddress::format(\App\Support\HospitalAddress::values($this));
+        }
+
+        // Existing free-text addresses must remain intact until explicitly edited.
+        return trim((string) $this->adress) ?: implode(', ', array_filter([
+            $this->street_number, $this->neighborhood, $this->municipality, $this->state,
+            $this->postal_code, $this->country,
+        ], fn ($value) => filled($value)));
+    }
 
     public function offersService(string $service): bool
     {

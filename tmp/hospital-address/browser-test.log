@@ -1,0 +1,10 @@
+✔ creation opens address popup and commits only on apply; cancel discards changes (1633.7694ms)
+✔ table editor preserves a draft on error and saves only address fields (547.4868ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3123.8777

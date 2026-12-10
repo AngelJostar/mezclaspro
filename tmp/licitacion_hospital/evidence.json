@@ -1,0 +1,50 @@
+[
+  {
+    "id": "EH01",
+    "path": "app/Models/User.php",
+    "start": 107,
+    "end": 128,
+    "sha256": "03b5b4dfdc4085abc6e30ee0ba82ef1af6f9d182a2341061a7158a7b0b2d0a1e",
+    "code": "    public function accessibleHospitalIds(): array\n    {\n        if (! $this->isInstitutionAccount()) {\n            return $this->hospital_id ? [(int) $this->hospital_id] : [];\n        }\n\n        // Query membership on every request; a removed hospital immediately loses access.\n        return Hospital::whereHas('instituciones', fn ($query) => $query->where('clientes.id', $this->institution_id))\n            ->pluck('hospitals.id')->map(fn ($id) => (int) $id)->all();\n    }\n\n    public function portalHospitalIds(): array\n    {\n        $ids = $this->accessibleHospitalIds();\n        $selected = $this->isInstitutionAccount() ? request()->attributes->get('institution_hospital') : null;\n        return $selected ? array_values(array_intersect($ids, [(int) $selected])) : $ids;\n    }\n\n    public function canConsultHospital($hospitalId): bool\n    {\n        return $hospitalId && in_array((int) $hospitalId, $this->accessibleHospitalIds(), true);\n    }"
+  },
+  {
+    "id": "EH02",
+    "path": "app/Http/Controllers/Admin/ClientToolsController.php",
+    "start": 17,
+    "end": 25,
+    "sha256": "5274d7424636f5fa2a502a0b0b5d9f0120c815c6a026f22dd85215986581bae0",
+    "code": "    public function detail(Request $request, HospitalConciliationSubmission $submission)\n    {\n        abort_unless($request->user()->canConsultHospital($submission->hospital_id), 404);\n\n        $readOnly = $request->user()->isInstitutionAccount();\n        $detail = app(ClientConciliationReview::class)->presentation($submission, $readOnly);\n        return response()->json($detail + ['html' => view('admin.herramientas._conciliation-detail', $detail)->render(),\n            'accept_url' => $readOnly ? null : route('admin.herramientas.conciliaciones.accept', $submission),\n        ])->header('Cache-Control', 'no-store');"
+  },
+  {
+    "id": "EH03",
+    "path": "app/Http/Controllers/Admin/ClientToolsController.php",
+    "start": 159,
+    "end": 167,
+    "sha256": "5274d7424636f5fa2a502a0b0b5d9f0120c815c6a026f22dd85215986581bae0",
+    "code": "    public function download(Request $request, HospitalConciliationSubmission $submission)\n    {\n        abort_unless($request->user()->canConsultHospital($submission->hospital_id), 404);\n\n        return \\Maatwebsite\\Excel\\Facades\\Excel::download(\n            new \\App\\Exports\\HospitalConciliationExport(collect($submission->snapshot), true),\n            $submission->folio().'.xlsx'\n        );\n    }"
+  },
+  {
+    "id": "EH04",
+    "path": "app/Http/Controllers/Api/Mobile/MobileHospitalController.php",
+    "start": 44,
+    "end": 55,
+    "sha256": "aa768f9e6d3a428dd1c0921118a54a43b7e0b51decb6a5b89b821f4a235896f8",
+    "code": "    private function wizardData(Request $request): array\n    {\n        $user = $this->hospitalUser($request);\n        $form = \\App\\Http\\Requests\\StoreRequestQuotationRequest::createFrom($request);\n        $data = $request->validate($form->rules());\n        abort_unless(($data['flow'] ?? null) === 'commercial' && (int) $data['hospital_id'] === (int) $user->hospital_id, 403);\n        if ($data['no_commercial_relationship'] || isset($data['seller_id'])) throw ValidationException::withMessages(['hospital_id' => 'La solicitud utiliza las relaciones y la lista asignadas a tu hospital.']);\n        foreach ($data['items'] as $index => $item) {\n            if (array_key_exists('unit_price_override', $item)) throw ValidationException::withMessages([\"items.$index.unit_price_override\" => 'El hospital no puede modificar sus precios asignados.']);\n        }\n        return $data;\n    }"
+  },
+  {
+    "id": "EH05",
+    "path": "app/Services/MobileDeliveryTracking.php",
+    "start": 23,
+    "end": 39,
+    "sha256": "d6609163b2440e559681d90b83700b0d9c9b93c12f874119351e1a026a405713",
+    "code": "        $data = ['id' => $schedule->id, 'folio' => 'ENT-'.str_pad((string) $schedule->id, 6, '0', STR_PAD_LEFT),\n            'hospital' => $schedule->hospital?->name, 'hospital_id' => $schedule->hospital_id,\n            'city' => $schedule->hospital?->municipality, 'date' => $date,\n            'route' => $schedule->route?->name, 'route_code' => $schedule->route?->code,\n            'state' => $state, 'status' => match ($state) { 'delivered' => 'Entregada', 'in_route' => 'En ruta', default => 'Programada' },\n            'delivered_at' => $schedule->confirmation?->delivered_at?->toIso8601String(),\n            'courier' => $courier ? ['name' => trim($courier->name.' '.$courier->lastname), 'phone' => $courier->personnelProfile?->phone] : null];\n        if (!$detail) return $data;\n        $data['destination'] = $schedule->hospital?->latitude !== null && $schedule->hospital?->longitude !== null\n            ? ['latitude' => $schedule->hospital->latitude, 'longitude' => $schedule->hospital->longitude] : null;\n        $data['location'] = $location ? ['latitude' => $location->latitude, 'longitude' => $location->longitude,\n            'recorded_at' => $location->recorded_at->toIso8601String(),\n            'stale' => $location->recorded_at->lt(now()->subMinutes(5)) || (bool) $run?->ended_at || $state === 'delivered'] : null;\n        $data['path'] = $run ? $run->locations()->latest('recorded_at')->limit(100)->get()->reverse()->values()\n            ->map(fn ($p) => ['latitude' => $p->latitude, 'longitude' => $p->longitude])->all() : [];\n        $data['notes'] = $schedule->confirmation?->notes;\n        $data['estimated_arrival'] = null;"
+  },
+  {
+    "id": "EH06",
+    "path": "app/Services/InstitutionHospitalActivity.php",
+    "start": 15,
+    "end": 36,
+    "sha256": "bfc772f842fcc9eb6e6b02f352d23789e93662326d430424e94ecfd573084942",
+    "code": "    {\n        $hospitals = Hospital::whereIn('id', $hospitalIds)->orderBy('name')->get(['id', 'name']);\n        if ($hospitals->isEmpty()) return collect();\n\n        $nutrition = Solicitud::query()->forHospitalIds($hospitalIds)\n            ->leftJoin('users as author', 'author.id', '=', 'solicituds.user_id')\n            ->selectRaw('COALESCE(solicituds.hospital_id, author.hospital_id) AS owner_id, COUNT(*) AS total')\n            ->groupByRaw('COALESCE(solicituds.hospital_id, author.hospital_id)')->pluck('total', 'owner_id');\n        $oncology = SolicitudOnco::whereIn('hospital_id', $hospitalIds)->whereIn('tipo_solicitud', ['oncologicos', 'antibioticos'])\n            ->selectRaw('hospital_id, tipo_solicitud, COUNT(*) AS total')->groupBy('hospital_id', 'tipo_solicitud')->get()->groupBy('hospital_id');\n        $exchanges = HospitalConciliationSubmission::whereIn('hospital_id', $hospitalIds)\n            ->selectRaw('hospital_id, direction, COUNT(*) AS total')->groupBy('hospital_id', 'direction')->get()->groupBy('hospital_id');\n\n        return $hospitals->map(function ($hospital) use ($nutrition, $oncology, $exchanges) {\n            $types = $oncology->get($hospital->id, collect())->pluck('total', 'tipo_solicitud');\n            $directions = $exchanges->get($hospital->id, collect())->pluck('total', 'direction');\n            return ['hospital' => $hospital, 'nutricionales' => (int) $nutrition->get($hospital->id, 0),\n                'oncologicos' => (int) $types->get('oncologicos', 0), 'antibioticos' => (int) $types->get('antibioticos', 0),\n                'sent' => (int) $directions->get('sent', 0), 'received' => (int) $directions->get('received', 0)];\n        });\n    }\n}"
+  }
+]

@@ -2,6 +2,14 @@
     @php
         $isHospitalView = auth()->user()?->hasAnyRole(['Cliente', 'Institucion']) ?? false;
     @endphp
+    @if (auth()->user()->isInstitutionAccount())
+        <nav class="mb-4 flex flex-wrap items-center gap-2 text-sm" aria-label="Actividad de los hospitales">
+            <span class="mr-2 font-semibold">Actividad de los hospitales</span>
+            @foreach (['reportes' => 'Resumen por hospital', 'conciliacion' => 'Conciliaciones', 'facturacion' => 'Facturación', 'pagos' => 'Pagos'] as $section => $label)
+                <a class="rounded-md border border-blue-200 px-3 py-2 text-blue-900" href="{{ route('admin.herramientas.index', ['seccion' => $section, 'institution_hospital' => request()->attributes->get('institution_hospital') ?? '']) }}">{{ $label }}</a>
+            @endforeach
+        </nav>
+    @endif
     <div class="mt-2 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div class="min-w-0">
             <h1 class="text-2xl font-medium text-gray-800">Lista de Solicitudes</h1>
@@ -121,6 +129,23 @@
                                 class="inline-flex items-center justify-center rounded-full bg-azul-prodifem px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300">
                                 Ver
                             </a>
+                            @if (auth()->user()->isInstitutionAccount())
+                                <details class="mt-2 text-left">
+                                    <summary class="cursor-pointer text-sm text-blue-900">Documentos</summary>
+                                    <div class="mt-1 grid gap-1 text-sm">
+                                        <a href="{{ route($isNutrition ? 'admin.nutricionales.solicitudes.solicitud' : 'admin.oncologicos.mezclas.solicitudCompleta', $solicitud) }}" target="_blank" rel="noopener">Solicitud completa</a>
+                                        <a href="{{ route($isNutrition ? 'admin.nutricionales.solicitudes.envio' : 'admin.oncologicos.mezclas.envio', $solicitud) }}" target="_blank" rel="noopener">Registros de envío</a>
+                                        @if ($isNutrition || $mezcla)
+                                            @foreach (['ordenPreparacion' => 'Orden de preparación', 'inspeccion' => 'Inspección'] as $document => $label)
+                                                <a href="{{ route(($isNutrition ? 'admin.nutricionales.solicitudes.' : 'admin.oncologicos.mezclas.').$document, $isNutrition ? $solicitud : $mezcla) }}" target="_blank" rel="noopener">{{ $label }}</a>
+                                            @endforeach
+                                            @if (filled($requestRow['remission']))
+                                                <a href="{{ $isNutrition ? route('admin.nutricionales.solicitudes.remision', $solicitud) : route('admin.oncologicos.mezclas.remision', ['solicitud' => $solicitud, 'mezcla' => $mezcla->id]) }}" target="_blank" rel="noopener">Remisión</a>
+                                            @endif
+                                        @endif
+                                    </div>
+                                </details>
+                            @endif
                         </td>
 
                         @include('admin.solicitudes._messages-cell', ['messageTarget' => $isNutrition ? $solicitud : $mezcla, 'messageKind' => $requestRow['type']])

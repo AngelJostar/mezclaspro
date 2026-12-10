@@ -346,6 +346,10 @@ Route::prefix('catalogo-listas')
         Route::post('listas/unificadas', [CatalogoListasController::class, 'storeUnifiedList'])->name('lists.store-unified');
         Route::get('{category}/listas/respaldo/nueva', [CatalogoListasController::class, 'createBackupList'])->name('backup-lists.create');
         Route::get('{category}/listas/{list}/editar', [CatalogoListasController::class, 'editList'])->name('lists.edit');
+        Route::get('{category}/listas/{list}/asignaciones', [\App\Http\Controllers\Admin\PriceListAssignmentController::class, 'edit'])
+            ->whereNumber('list')->name('lists.assignments.edit');
+        Route::patch('{category}/listas/{list}/asignaciones', [\App\Http\Controllers\Admin\PriceListAssignmentController::class, 'update'])
+            ->whereNumber('list')->name('lists.assignments.update');
         Route::patch('{category}/listas/{list}/productos/{presentation}/estado', [CatalogoListasController::class, 'updateListProductStatus'])
             ->whereNumber(['list', 'presentation'])->name('lists.products.status');
         Route::post('{category}/listas/{list}/cargos', [CatalogoListasController::class, 'storeAdditionalCharge'])
@@ -977,6 +981,13 @@ Route::patch('instituciones/{institucion}/hospitals/{hospital}/fields/{field}', 
 
 Route::get('instituciones/{institucion}/hospitals/create', [HospitalController::class, 'createForInstitution'])
     ->name('instituciones.hospitals.create')
+    ->middleware(['role_or_permission:Super Admin|menu.instituciones.hospitals']);
+
+Route::get('instituciones/{institucion}/hospitals/{hospital}/address', [\App\Http\Controllers\Admin\HospitalAddressController::class, 'edit'])
+    ->name('instituciones.hospitals.address.edit')
+    ->middleware(['role_or_permission:Super Admin|menu.instituciones.hospitals']);
+Route::patch('instituciones/{institucion}/hospitals/{hospital}/address', [\App\Http\Controllers\Admin\HospitalAddressController::class, 'update'])
+    ->name('instituciones.hospitals.address.update')
     ->middleware(['role_or_permission:Super Admin|menu.instituciones.hospitals']);
 
 Route::post('instituciones/{institucion}/hospitals', [HospitalController::class, 'storeForInstitution'])

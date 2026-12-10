@@ -51,7 +51,8 @@
                         <x-filterable-table-header :column="3 + $columnOffset" trigger-class="js-price-list-column-filter">Almacén</x-filterable-table-header>
                         <x-filterable-table-header :column="4 + $columnOffset" trigger-class="js-price-list-column-filter">Instituciones asignadas</x-filterable-table-header>
                         <x-filterable-table-header :column="5 + $columnOffset" trigger-class="js-price-list-column-filter">Hospitales asignados</x-filterable-table-header>
-                        <x-filterable-table-header :column="6 + $columnOffset" trigger-class="js-price-list-column-filter" align="center">Fecha de creacion</x-filterable-table-header>
+                        <th class="whitespace-nowrap px-3 py-2 text-center font-bold uppercase" data-command-column>Asignación</th>
+                        <x-filterable-table-header :column="7 + $columnOffset" trigger-class="js-price-list-column-filter" align="center">Fecha de creacion</x-filterable-table-header>
                         <th class="whitespace-nowrap px-3 py-2 text-center font-bold uppercase">Ver</th>
                         <th class="whitespace-nowrap px-3 py-2 text-center font-bold uppercase">Editar</th>
                     </tr>
@@ -108,8 +109,21 @@
                             <td class="max-w-sm px-3 py-2 text-gray-700">
                                 {{ $institutionsText }}
                             </td>
-                            <td class="max-w-sm px-3 py-2 text-gray-700">
-                                {{ $hospitalsText }}
+                            <td class="px-3 py-2 text-center" data-filter-value="{{ $hospitalsText }}" data-column-filter-value="{{ $hospitalsText }}">
+                                <button type="button" class="price-assignment-open" data-price-hospitals-open aria-haspopup="dialog"
+                                    aria-label="Ver hospitales asignados a {{ $row->name }}"
+                                    data-list-name="{{ $row->name }} · {{ $row->category_label }}"
+                                    data-hospitals="{{ $row->hospitals->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->toJson() }}">Ver</button>
+                            </td>
+                            <td class="px-3 py-2 text-center">
+                                @if (\App\Http\Controllers\Admin\PriceListAssignmentController::canManage($row->category_key))
+                                    <button type="button" class="price-assignment-open" data-price-assignment-open aria-haspopup="dialog"
+                                        data-url="{{ route('admin.catalogo-listas.lists.assignments.edit', ['category' => $row->category_key, 'list' => $row->id]) }}">
+                                        Editar asignación
+                                    </button>
+                                @else
+                                    —
+                                @endif
                             </td>
                             <td class="px-3 py-2 text-center text-gray-600">
                                 {{ $row->created_at ? \Carbon\Carbon::parse($row->created_at)->format('d/m/Y') : '-' }}
@@ -127,7 +141,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $showCategoryColumn ? 10 : 9 }}" class="px-3 py-8 text-center text-sm text-gray-500">
+                            <td colspan="{{ $showCategoryColumn ? 11 : 10 }}" class="px-3 py-8 text-center text-sm text-gray-500">
                                 No hay listas de precios registradas para esta categoria.
                             </td>
                         </tr>
@@ -136,6 +150,9 @@
             </table>
         </div>
     </div>
+
+    @include('admin.catalogo-listas.partials.assignment-dialog')
+    @include('admin.catalogo-listas.partials.assigned-hospitals-dialog')
 
     @push('js')
         <script>

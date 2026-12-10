@@ -97,6 +97,10 @@ class InstitutionPortalTest extends TestCase
         $this->getJson(route('admin.solicitudes.cotizacion.show', 5))->assertForbidden();
         $this->get(route('admin.oncologicos.mezclas.index', 3))->assertNotFound();
         $this->get(route('admin.nutricionales.solicitudes.show', 12))->assertNotFound();
+        foreach (['envio', 'remision', 'ordenPreparacion', 'inspeccion'] as $document) {
+            $this->get(route('admin.nutricionales.solicitudes.'.$document, 12))->assertNotFound();
+        }
+        $this->get(route('admin.oncologicos.mezclas.remision', ['solicitud' => 3, 'mezcla' => 3]))->assertNotFound();
         Institucion::find(1)->hospitals()->detach();
         $this->get(route('admin.solicitudes.index'))->assertOk()->assertViewHas('requests', fn ($rows) => $rows->isEmpty());
         $this->get(route('admin.solicitudes.cotizacion.index'))->assertOk()->assertViewHas('quotations', fn ($rows) => $rows->isEmpty());

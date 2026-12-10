@@ -53,18 +53,30 @@ class InstitucionBillingController extends Controller
     {
         $user = $request->user();
         abort_unless($user->hasAnyRole(['Cliente', 'Institucion']) && ($user->hospital_id || $user->isInstitutionAccount()), 403);
+        $hospitalIds = $user->portalHospitalIds();
         $records = collect();
         if ($user->can('oncologicos_solicitudes_index')) {
-            $records = $records->concat($this->buildOncoQuery(null, $user->hospital_id, '', null, null, '')
-                ->whereHas('solicitud', fn ($query) => $query->whereIn('hospital_id', $user->portalHospitalIds()))
-                ->get()->map(fn ($record) => $this->transformRecord($record, 'onco', null)));
+            $records = $records->concat($this->buildOncoQuery($user->institution_id, null, '', null, null, '')
+                ->whereHas('solicitud', fn ($query) => $query->whereIn('hospital_id', $hospitalIds))
+                ->get()->map(fn ($record) => $this->clientRecord($record, 'onco', $user->institution_id)));
         }
         if ($user->can('nutricionales_solicitudes_index')) {
-            $records = $records->concat($this->buildNutriQuery(null, $user->hospital_id, '', null, null, '')
-                ->forHospitalIds($user->portalHospitalIds())
-                ->get()->map(fn ($record) => $this->transformRecord($record, 'nutri', null)));
+            $nutrition = $user->isInstitutionAccount()
+                ? NutricionalSolicitud::with([...$this->nutritionBillingRelations(true), 'user:id,hospital_id', 'user.hospital.instituciones'])
+                : $this->buildNutriQuery(null, $user->hospital_id, '', null, null, '');
+            $records = $records->concat($nutrition->forHospitalIds($hospitalIds)->get()
+                ->map(fn ($record) => $this->clientRecord($record, 'nutri', $user->institution_id)));
         }
         return $this->paginateCollection($records->sortByDesc('sort_date')->values(), 15, $request);
+    }
+
+    private function clientRecord($record, string $type, ?int $institutionId): array
+    {
+        $hospitalId = $type === 'onco' ? $record->solicitud->hospital_id : $record->hospital_id;
+        if ($record->billing && (int) $record->billing->hospital_id !== (int) $hospitalId) {
+            $record->setRelation('billing', null);
+        }
+        return $this->transformRecord($record, $type, $institutionId);
     }
 
     public function receivable(Request $request)
@@ -561,17 +573,16 @@ class InstitucionBillingController extends Controller
             ->latest('id');
     }
 
+    private function nutritionBillingRelations(bool $withPricing): array
+    {
+        $relations = ['hospital.instituciones', 'solicitud_patient', 'solicitud_detail', 'billing'];
+        return $withPricing ? [...$relations, 'input.input.nutritionMedicineCatalog', 'input.presentation'] : $relations;
+    }
+
     protected function buildNutriQuery($institucionId, $hospitalId, string $search, $dateFrom, $dateTo, string $billingStatus, string $facturacionStatus = '', string $conciliableFilter = '', bool $withPricing = true)
     {
         return NutricionalSolicitud::query()
-            ->with($withPricing ? [
-                'hospital.instituciones',
-                'solicitud_patient',
-                'solicitud_detail',
-                'input.input.nutritionMedicineCatalog',
-                'input.presentation',
-                'billing',
-            ] : ['hospital.instituciones', 'solicitud_patient', 'solicitud_detail', 'billing'])
+            ->with($this->nutritionBillingRelations($withPricing))
             ->whereHas('hospital.instituciones', function ($query) use ($institucionId) {
                 if ($institucionId) {
                     $query->where('clientes.id', $institucionId);

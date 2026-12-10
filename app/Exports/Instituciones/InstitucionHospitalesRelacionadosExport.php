@@ -157,7 +157,7 @@ class InstitucionHospitalesRelacionadosExport implements FromArray, WithHeadings
             $hospital->postal_code,
             $hospital->neighborhood,
             $hospital->street_number,
-            $hospital->adress,
+            $hospital->full_address,
             $hospital->google_maps_url,
             $this->coordinates($hospital),
             $hospital->contact_name,

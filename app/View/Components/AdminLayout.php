@@ -44,7 +44,7 @@ class AdminLayout extends Component
             return 0;
         }
 
-        $role = $user->roles->first()?->name;
+        $hospitalView = $user->isInstitutionAccount() || $user->hasAnyRole(['Cliente', 'Institucion']);
         $total = 0;
 
         if ($user->can('nutricionales_solicitudes_index')) {
@@ -55,7 +55,7 @@ class AdminLayout extends Component
                         ->orWhere('estado', '');
                 });
 
-            if (in_array($role, ['Cliente', 'Institucion'], true)) {
+            if ($hospitalView) {
                 $user->isInstitutionAccount() ? $nutritionQuery->forRequestUser($user) : $nutritionQuery->where('user_id', $user->id);
             }
 
@@ -71,7 +71,7 @@ class AdminLayout extends Component
                         ->orWhere('estado', '');
                 });
 
-            if (in_array($role, ['Cliente', 'Institucion'], true)) {
+            if ($hospitalView) {
                 $oncologyQuery->whereIn('hospital_id', $user->portalHospitalIds());
             }
 

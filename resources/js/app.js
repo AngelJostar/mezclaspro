@@ -1,12 +1,14 @@
 import './bootstrap';
 import './hospital-tools';
 import './catalog-product-status';
+import './price-list-assignments';
 import '../css/catalog-supplies.css';
 import './corporate-header';
 import './personnel-editor';
 import './personnel-table-icons';
 import './hospital-editor';
 import './hospital-field-editor';
+import './hospital-address';
 import './institution-field-editor';
 import './enabled-services';
 import './purchase-order';

@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Hospital;
 use App\Models\HospitalConciliationSubmission;
+use App\Models\HospitalInvoicePayment;
+use App\Services\InstitutionHospitalActivity;
 use App\Services\HospitalConciliationSummary;
 use App\Services\ClientConciliationReview;
 use Illuminate\Http\Request;
@@ -16,10 +18,10 @@ class ClientToolsController extends Controller
     {
         abort_unless($request->user()->canConsultHospital($submission->hospital_id), 404);
 
-        $detail = app(ClientConciliationReview::class)->presentation($submission);
-        if ($request->user()->isInstitutionAccount()) $detail['canRespond'] = false;
+        $readOnly = $request->user()->isInstitutionAccount();
+        $detail = app(ClientConciliationReview::class)->presentation($submission, $readOnly);
         return response()->json($detail + ['html' => view('admin.herramientas._conciliation-detail', $detail)->render(),
-            'accept_url' => route('admin.herramientas.conciliaciones.accept', $submission),
+            'accept_url' => $readOnly ? null : route('admin.herramientas.conciliaciones.accept', $submission),
         ])->header('Cache-Control', 'no-store');
     }
 
@@ -166,26 +168,44 @@ class ClientToolsController extends Controller
 
     public function index(Request $request)
     {
-        $submissions = null;
-        $institutionName = '';
-        $billingRecords = null;
-        if ($request->query('seccion') === 'facturacion') {
+        $user = $request->user();
+        $institutionView = $user->isInstitutionAccount();
+        $section = $request->query('seccion', 'reportes');
+        $selectedSection = in_array($section, ['reportes', 'conciliacion', 'facturacion', 'pagos'], true) ? $section : 'reportes';
+        $hospitalIds = $user->portalHospitalIds();
+        $submissions = $billingRecords = $payments = $activity = null;
+        $direction = 'todas';
+        $directionCounts = [];
+        if ($institutionView && $selectedSection === 'reportes') {
+            $activity = app(InstitutionHospitalActivity::class)->summary($hospitalIds);
+        }
+        if ($institutionView && $selectedSection === 'pagos') {
+            $payments = HospitalInvoicePayment::query()
+                ->join('hospital_invoice_accounts as account', 'account.id', '=', 'hospital_invoice_payments.account_id')
+                ->join('hospitals', 'hospitals.id', '=', 'account.hospital_id')
+                ->whereIn('account.hospital_id', $hospitalIds)
+                ->orderByDesc('hospital_invoice_payments.paid_at')->orderByDesc('hospital_invoice_payments.id')
+                ->paginate(15, ['hospital_invoice_payments.*', 'hospitals.name as hospital_name'])->withQueryString();
+        }
+        if ($selectedSection === 'facturacion') {
             $billingRecords = app(InstitucionBillingController::class)->clientRecords($request);
         }
-        if ($request->query('seccion') === 'conciliacion') {
-            $user = $request->user();
-            abort_unless($user->hospital_id || $user->isInstitutionAccount(), 403);
-            $institutionName = $user->isInstitutionAccount() ? $user->institution?->nombre
-                : $user->hospital->instituciones->pluck('nombre')->filter()->unique()->sort()->implode(', ');
-            $submissions = HospitalConciliationSubmission::whereIn('hospital_id', $user->portalHospitalIds())
+        if ($selectedSection === 'conciliacion') {
+            abort_unless($user->hospital_id || $institutionView, 403);
+            $inbox = HospitalConciliationSubmission::whereIn('hospital_id', $hospitalIds);
+            if ($institutionView) {
+                $direction = in_array($request->query('origen'), ['sent', 'received'], true) ? $request->query('origen') : 'todas';
+                $directionCounts = (clone $inbox)->selectRaw('direction, COUNT(*) AS total')->groupBy('direction')->pluck('total', 'direction')->all();
+            }
+            $submissions = (clone $inbox)->when($direction !== 'todas', fn ($q) => $q->where('direction', $direction))
                 ->orderByDesc('id')->paginate(15)->withQueryString();
-            $responses = HospitalConciliationSubmission::whereIn('hospital_id', $user->portalHospitalIds())->where('direction', 'received')
+            $responses = $inbox->where('direction', 'received')
                 ->whereIn('filters->source_submission_id', $submissions->pluck('id'))
                 ->whereIn('filters->response_type', ['accepted', 'changes_requested'])->latest('id')->get()
-                ->unique(fn ($row) => $row->filters['source_submission_id'])->keyBy(fn ($row) => $row->filters['source_submission_id']);
-            foreach ($submissions as $submission) $submission->setRelation('clientReview', $responses->get($submission->id));
+                ->groupBy(fn ($row) => $row->hospital_id.':'.$row->filters['source_submission_id']);
+            foreach ($submissions as $submission) $submission->setRelation('clientReview', $responses->get($submission->hospital_id.':'.$submission->id)?->first());
         }
 
-        return view('admin.herramientas.index', compact('submissions', 'institutionName', 'billingRecords'));
+        return view('admin.herramientas.index', compact('institutionView', 'selectedSection', 'direction', 'directionCounts', 'submissions', 'billingRecords', 'activity', 'payments'));
     }
 }
