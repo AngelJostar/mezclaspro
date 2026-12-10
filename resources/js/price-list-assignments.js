@@ -1,7 +1,7 @@
 import '../css/price-list-assignments.css';
 
-function initializePriceAssignments() {
-    const dialog = document.querySelector('[data-price-assignment-dialog]');
+function initializeHospitalAssignments(dialogSelector, openerSelector, isRoute = false) {
+    const dialog = document.querySelector(dialogSelector);
     if (!dialog || dialog.dataset.initialized) return;
     dialog.dataset.initialized = 'true';
     const find = selector => dialog.querySelector(selector);
@@ -9,7 +9,9 @@ function initializePriceAssignments() {
     const save = find('[data-pa-save]'), error = find('[data-pa-error]'), empty = find('[data-pa-empty]');
     const retry = find('[data-pa-retry]');
     let hospitals = new Map(), groups = [], selected = new Set(), expanded = new Set(), visible = [];
-    let list, url, opener, busy = false, saving = false, sequence = 0;
+    let list, url, opener, version, busy = false, saving = false, sequence = 0;
+    const unassignedLabel = isRoute ? 'Sin ruta asignada' : 'Sin lista de precios asignada';
+    const selectableIds = ids => ids.filter(id => hospitals.get(id).selectable !== false);
     const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const node = (tag, className, text) => {
         const element = document.createElement(tag);
@@ -25,29 +27,35 @@ function initializePriceAssignments() {
         .map(h => ({ hospital_id: h.id, expected_list_id: h.current_list_id, assigned: selected.has(h.id) }));
     function showError(message = '') { error.textContent = message; error.hidden = !message; }
     function updateSelection() {
-        for (const input of tree.querySelectorAll('[data-pa-hospital]')) input.checked = selected.has(Number(input.dataset.paHospital));
+        for (const input of tree.querySelectorAll('[data-pa-hospital]')) {
+            const id = Number(input.dataset.paHospital);
+            input.checked = selected.has(id);
+            input.disabled = busy || hospitals.get(id).selectable === false;
+        }
         for (const group of visible) {
             const input = tree.querySelector(`[data-pa-group="${group.id}"]`);
-            const count = group.ids.filter(id => selected.has(id)).length;
-            input.checked = group.ids.length > 0 && count === group.ids.length;
-            input.indeterminate = count > 0 && count < group.ids.length;
-            input.disabled = busy || group.ids.length === 0;
+            const ids = selectableIds(group.ids);
+            const count = ids.filter(id => selected.has(id)).length;
+            input.checked = ids.length > 0 && count === ids.length;
+            input.indeterminate = count > 0 && count < ids.length;
+            input.disabled = busy || ids.length === 0;
         }
-        const ids = [...new Set(visible.flatMap(group => group.ids))];
+        const ids = selectableIds([...new Set(visible.flatMap(group => group.ids))]);
         const count = ids.filter(id => selected.has(id)).length;
         all.checked = ids.length > 0 && count === ids.length;
         all.indeterminate = count > 0 && count < ids.length;
         all.disabled = busy || ids.length === 0;
         find('[data-pa-count]').textContent = `${selected.size} de ${hospitals.size} hospitales seleccionados`;
         const edits = list ? changes() : [];
-        const replacements = edits.filter(c => c.assigned && c.expected_list_id !== null).length;
+        const replacements = isRoute ? 0 : edits.filter(c => c.assigned && c.expected_list_id !== null).length;
         find('[data-pa-summary]').textContent = edits.length ? `${edits.length} ${edits.length === 1 ? 'cambio pendiente' : 'cambios pendientes'}${replacements ? ` · ${replacements} ${replacements === 1 ? 'reemplazo' : 'reemplazos'} de lista` : ''}.` : 'Sin cambios pendientes.';
-        save.disabled = busy || edits.length === 0;
+        save.disabled = busy || edits.length === 0 || (isRoute && selected.size === 0);
+        if (isRoute && selected.size === 0) find('[data-pa-summary]').textContent = 'Selecciona al menos un hospital para la ruta.';
         for (const pending of tree.querySelectorAll('[data-pa-pending]')) {
             const hospital = hospitals.get(Number(pending.dataset.paPending));
             const edited = selected.has(hospital.id) !== (hospital.current_list_id === list.id);
             pending.hidden = !edited;
-            pending.textContent = edited ? (selected.has(hospital.id) ? `→ ${list.name}` : '→ Sin lista de precios asignada') : '';
+            pending.textContent = edited ? (selected.has(hospital.id) ? `→ ${list.name}` : (isRoute ? '→ Retirar de esta ruta' : `→ ${unassignedLabel}`)) : '';
         }
     }
     function render() {
@@ -72,13 +80,14 @@ function initializePriceAssignments() {
                 chevron.textContent = children.hidden ? '+' : '−';
                 if (children.hidden) expanded.delete(group.id); else expanded.add(group.id);
             });
-            check.addEventListener('change', () => { group.ids.forEach(id => check.checked ? selected.add(id) : selected.delete(id)); updateSelection(); });
+            check.addEventListener('change', () => { selectableIds(group.ids).forEach(id => check.checked ? selected.add(id) : selected.delete(id)); updateSelection(); });
             for (const id of group.ids) {
                 const hospital = hospitals.get(id), hospitalRow = node('div', 'pa-hospital');
                 const label = node('label'), input = checkbox(`Asignar ${hospital.name}`, 'data-pa-hospital', id);
                 input.addEventListener('change', () => { input.checked ? selected.add(id) : selected.delete(id); updateSelection(); });
                 label.append(input, node('span', '', hospital.name));
-                const current = node('div', `pa-current${hospital.current_list_id === null ? ' is-empty' : ''}`, hospital.current_list_name || 'Sin lista de precios asignada');
+                const current = node('div', `pa-current${hospital.current_list_id === null ? ' is-empty' : ''}`, hospital.current_list_name || unassignedLabel);
+                if (hospital.disabled_reason) current.append(node('span', 'pa-unavailable', hospital.disabled_reason));
                 const pending = node('span', 'pa-pending'); pending.dataset.paPending = id; current.append(pending);
                 hospitalRow.append(label, current); children.append(hospitalRow);
             }
@@ -87,7 +96,7 @@ function initializePriceAssignments() {
         }
         empty.hidden = visible.length > 0;
         empty.textContent = 'No hay instituciones u hospitales que coincidan con la búsqueda.';
-        find('[data-pa-all-label]').textContent = term ? 'Seleccionar todos los resultados' : 'Seleccionar todo';
+        find('[data-pa-all-label]').textContent = isRoute ? (term ? 'Seleccionar resultados disponibles' : 'Seleccionar todos los disponibles') : (term ? 'Seleccionar todos los resultados' : 'Seleccionar todo');
         updateSelection();
     }
     async function responseData(response) {
@@ -105,6 +114,14 @@ function initializePriceAssignments() {
         try {
             const data = await responseData(await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' }));
             if (ticket !== sequence || !dialog.open) return;
+            if (isRoute) {
+                data.list = data.route;
+                version = data.version;
+                data.hospitals = data.hospitals.map(h => ({ ...h,
+                    current_list_id: h.assigned ? data.route.id : null,
+                    current_list_name: h.route_names,
+                }));
+            }
             list = data.list; groups = data.institutions; hospitals = new Map(data.hospitals.map(h => [h.id, h]));
             selected = new Set(data.hospitals.filter(h => h.current_list_id === list.id).map(h => h.id));
             find('[data-pa-list]').textContent = `${list.name} · ${list.category}`;
@@ -114,7 +131,7 @@ function initializePriceAssignments() {
             busy = false; empty.hidden = true; showError(problem.message); retry.hidden = false;
         }
     }
-    document.querySelectorAll('[data-price-assignment-open]').forEach(button => button.addEventListener('click', () => {
+    document.querySelectorAll(openerSelector).forEach(button => button.addEventListener('click', () => {
         opener = button; url = button.dataset.url; list = null; hospitals = new Map(); groups = []; selected = new Set(); expanded = new Set();
         search.value = ''; find('[data-pa-list]').textContent = '';
         find('[data-pa-count]').textContent = ''; find('[data-pa-summary]').textContent = 'Sin cambios pendientes.';
@@ -124,18 +141,19 @@ function initializePriceAssignments() {
     dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
     dialog.addEventListener('close', () => { sequence++; opener?.focus(); });
     search.addEventListener('input', render);
-    all.addEventListener('change', () => { visible.flatMap(group => group.ids).forEach(id => all.checked ? selected.add(id) : selected.delete(id)); updateSelection(); });
+    all.addEventListener('change', () => { selectableIds(visible.flatMap(group => group.ids)).forEach(id => all.checked ? selected.add(id) : selected.delete(id)); updateSelection(); });
     retry.addEventListener('click', load);
     save.addEventListener('click', async () => {
         if (busy || !list) return;
         const edits = changes(); if (!edits.length) return;
+        if (isRoute && selected.size === 0) return;
         busy = true; saving = true; showError(); retry.hidden = true;
         dialog.querySelectorAll('input,button').forEach(element => { element.disabled = true; });
         try {
             await responseData(await fetch(url, { method: 'PATCH', headers: {
                 Accept: 'application/json', 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="_token"]')?.value || '',
-            }, body: JSON.stringify({ changes: edits }) }));
+            }, body: JSON.stringify(isRoute ? { hospital_ids: [...selected], version } : { changes: edits }) }));
             window.location.reload();
         } catch (problem) {
             busy = false; saving = false;
@@ -169,7 +187,8 @@ function initializeAssignedHospitalViewer() {
     dialog.addEventListener('close', () => opener?.focus());
 }
 function initializePriceListDialogs() {
-    initializePriceAssignments();
+    initializeHospitalAssignments('[data-price-assignment-dialog]', '[data-price-assignment-open]');
+    initializeHospitalAssignments('[data-route-hospital-assignment-dialog]', '[data-route-hospitals-open]', true);
     initializeAssignedHospitalViewer();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializePriceListDialogs);

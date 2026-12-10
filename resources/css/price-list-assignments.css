@@ -32,6 +32,7 @@
 .pa-current { overflow-wrap:anywhere; color:#324e78; font-size:12px; }
 .pa-current.is-empty { color:#718096; }
 .pa-pending { display:block; color:#087d71; font-weight:600; margin-top:4px; }
+.pa-unavailable { display:block; color:#946116; font-size:11px; margin-top:4px; }
 .pa-empty { text-align:center; padding:28px 14px; color:#64748b; font-size:14px; }
 .pa-error { color:#b91c1c; background:#fff5f5; border:1px solid #fecaca; padding:10px; margin:0 24px 10px; font-size:13px; }
 .price-assignment-dialog [data-pa-retry] { margin:0 24px 10px; color:#254aa1; text-decoration:underline; text-align:left; font-size:13px; }

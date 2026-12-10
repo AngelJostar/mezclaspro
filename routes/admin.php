@@ -208,6 +208,8 @@ Route::prefix('distribucion')
         Route::get('/catalogo-rutas/crear', [DistributionRouteController::class, 'create'])->name('routes.create');
         Route::post('/catalogo-rutas', [DistributionRouteController::class, 'store'])->name('routes.store');
         Route::get('/catalogo-rutas/{distributionRoute}/editar', [DistributionRouteController::class, 'edit'])->name('routes.edit');
+        Route::get('/catalogo-rutas/{distributionRoute}/hospitales', [\App\Http\Controllers\Admin\DistributionRouteHospitalController::class, 'edit'])->name('routes.hospitals.edit');
+        Route::patch('/catalogo-rutas/{distributionRoute}/hospitales', [\App\Http\Controllers\Admin\DistributionRouteHospitalController::class, 'update'])->name('routes.hospitals.update');
         Route::get('/catalogo-rutas/{distributionRoute}/monitoreo', [DistributionRouteController::class, 'monitor'])->name('routes.monitor');
         Route::get('/catalogo-rutas/{distributionRoute}/ubicacion', [DistributionRouteController::class, 'liveLocation'])->name('routes.live-location');
         Route::patch('/catalogo-rutas/{distributionRoute}', [DistributionRouteController::class, 'update'])->name('routes.update');
