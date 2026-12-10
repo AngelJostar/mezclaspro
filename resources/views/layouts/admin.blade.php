@@ -25,7 +25,9 @@
 
     @if ($isWorkflowPage)
         <script>
-            if (window.parent !== window) document.documentElement.classList.add('workflow-embedded');
+            if (window.parent !== window || (@json($isRequestCreationPopup) && typeof window.ReactNativeWebView?.postMessage === 'function')) {
+                document.documentElement.classList.add('workflow-embedded');
+            }
         </script>
     @endif
 

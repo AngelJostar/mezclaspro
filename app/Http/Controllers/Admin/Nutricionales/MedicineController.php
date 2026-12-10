@@ -122,7 +122,9 @@ class MedicineController extends Controller
         $categories = Category::orderBy('name')->get();
         $deletionBlockers = $this->deletionBlockers($medicine);
 
-        return view('admin.nutricionales.medicines.edit', compact('medicine', 'categories', 'deletionBlockers'));
+        $inModal = request()->boolean('modal');
+        return view($inModal ? 'admin.nutricionales.medicines.partials.edit-form' : 'admin.nutricionales.medicines.edit',
+            compact('medicine', 'categories', 'deletionBlockers', 'inModal'));
     }
 
     public function update(Request $request, NutritionMedicineCatalog $medicine)
@@ -160,6 +162,11 @@ class MedicineController extends Controller
             ->filter(fn($key) => $key !== '|');
 
         if ($presentaciones->duplicates()->isNotEmpty()) {
+            if ($request->expectsJson()) {
+                return response()->json(['errors' => ['presentations' => [
+                    'No puedes capturar la misma denominacion comercial con la misma presentacion para este medicamento.',
+                ]]], 422);
+            }
             return back()
                 ->withInput()
                 ->withErrors([
@@ -230,9 +237,18 @@ class MedicineController extends Controller
                 'icon' => 'success'
             ]);
 
-            return redirect()->route('admin.catalogo-listas.catalog', ['category' => 'nutricionales']);
+            $destination = route('admin.catalogo-listas.catalog', [
+                'category' => $request->input('return_category') === 'todos' ? 'todos' : 'nutricionales',
+            ]);
+            return $request->expectsJson()
+                ? response()->json(['redirect' => $destination])
+                : redirect()->to($destination);
         } catch (\Throwable $e) {
             DB::rollBack();
+
+            if ($request->expectsJson()) {
+                return response()->json(['errors' => ['error' => [$e->getMessage()]]], 422);
+            }
 
             return redirect()->back()->withErrors([
                 'error' => $e->getMessage()

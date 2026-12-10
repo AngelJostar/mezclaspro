@@ -1,6 +1,7 @@
 import './bootstrap';
 import './hospital-tools';
 import './catalog-product-status';
+import './catalog-barcode-editor';
 import './catalog-product-modal';
 import './barcode-scanner';
 import './price-list-assignments';

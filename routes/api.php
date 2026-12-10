@@ -71,6 +71,8 @@ Route::prefix('mobile')->middleware('throttle:api')->group(function (): void {
         Route::get('/hospital/deliveries', [\App\Http\Controllers\Api\Mobile\MobileDeliveryTrackingController::class, 'index']);
         Route::get('/hospital/deliveries/{schedule}', [\App\Http\Controllers\Api\Mobile\MobileDeliveryTrackingController::class, 'show'])->whereNumber('schedule');
         Route::get('/hospital/catalog', [MobileHospitalController::class, 'catalog']);
+        Route::get('/hospital/mixture-request/options', [\App\Http\Controllers\Api\Mobile\MobileHospitalMixtureAccessController::class, 'options']);
+        Route::post('/hospital/mixture-request/access', [\App\Http\Controllers\Api\Mobile\MobileHospitalMixtureAccessController::class, 'access'])->middleware('throttle:10,1');
         Route::middleware(\App\Http\Middleware\EnsureQuotationServiceEnabled::class)->group(function () {
         Route::get('/hospital/quotation-wizard/catalog', [MobileHospitalController::class, 'wizardCatalog']);
         Route::post('/hospital/quotation-wizard/preview', [MobileHospitalController::class, 'wizardPreview']);

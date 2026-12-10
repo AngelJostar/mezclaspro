@@ -341,6 +341,8 @@ Route::prefix('catalogo-listas')
         Route::post('{category}/productos', [CatalogProductController::class, 'store'])->name('products.store');
         Route::patch('{category}/productos/{presentation}/estado', [CatalogProductController::class, 'updateStatus'])
             ->whereNumber('presentation')->middleware('role:Super Admin')->name('products.status');
+        Route::patch('{category}/productos/{presentation}/codigo-barras', [CatalogProductController::class, 'updateBarcode'])
+            ->whereNumber('presentation')->middleware('role:Super Admin|Admin')->name('products.barcode');
         Route::get('{category}/catalogo', [CatalogoListasController::class, 'catalog'])->name('catalog');
         Route::get('{category}/catalogo/descargar', [CatalogoListasController::class, 'exportCatalog'])->name('catalog.export');
         Route::get('{category}/listas', [CatalogoListasController::class, 'lists'])->name('lists');

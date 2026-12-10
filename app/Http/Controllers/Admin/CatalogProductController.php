@@ -23,6 +23,30 @@ use Illuminate\View\View;
 
 class CatalogProductController extends Controller
 {
+    public function updateBarcode(Request $request, string $category, int $presentation): JsonResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['Super Admin', 'Admin']), 403);
+        $product = match ($category) {
+            'oncologicos', 'antibioticos' => MedicinePresentation::whereHas('catalog',
+                fn ($query) => $query->forCategory($category))->findOrFail($presentation),
+            'nutricionales' => NutritionMedicinePresentation::findOrFail($presentation),
+            'insumos' => DiluentPresentation::findOrFail($presentation),
+            default => abort(404),
+        };
+        $data = $request->validate([
+            'barcode' => ['present', 'nullable', 'string', 'max:100'],
+        ], ['barcode.max' => 'El código de barras no debe superar los 100 caracteres.']);
+
+        // This permission only changes the barcode, never the medication or its prices.
+        $barcode = trim($data['barcode'] ?? '');
+        $product->update(['barcode' => $barcode === '' ? null : $barcode]);
+
+        return response()->json([
+            'barcode' => $product->barcode,
+            'message' => 'Código de barras guardado.',
+        ]);
+    }
+
     public function updateStatus(Request $request, string $category, int $presentation): JsonResponse|RedirectResponse
     {
         abort_unless(in_array($category, ['oncologicos', 'antibioticos', 'nutricionales'], true), 404);

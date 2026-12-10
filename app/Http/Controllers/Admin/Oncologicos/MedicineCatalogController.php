@@ -92,7 +92,11 @@ class MedicineCatalogController extends Controller
         $selectedRoutes   = $medicamento->administrationRoutes->pluck('id')->all();
         $deletionBlockers = $this->deletionBlockers($medicamento);
 
-        return view('admin.oncologicos.catalog.edit', compact(
+        $inModal = request()->boolean('modal');
+        $view = $inModal ? 'admin.oncologicos.catalog.partials.edit-form' : 'admin.oncologicos.catalog.edit';
+
+        return view($view, compact(
+            'inModal',
             'medicamento',
             'diluents',
             'routes',
@@ -175,9 +179,14 @@ class MedicineCatalogController extends Controller
             }
         });
 
-        return redirect()
-            ->route('admin.catalogo-listas.catalog', ['category' => 'oncologicos'])
-            ->with('success', 'Medicamento actualizado correctamente.');
+        $category = $request->input('return_category') === 'todos' ? 'todos'
+            : ($medicamento->catalog_category === 'antibioticos' ? 'antibioticos' : 'oncologicos');
+        $destination = route('admin.catalogo-listas.catalog', ['category' => $category]);
+        session()->flash('success', 'Medicamento actualizado correctamente.');
+
+        return $request->expectsJson()
+            ? response()->json(['redirect' => $destination])
+            : redirect()->to($destination);
     }
 
 

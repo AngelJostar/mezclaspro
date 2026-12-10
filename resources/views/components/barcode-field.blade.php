@@ -1,8 +1,8 @@
-@props(['id' => 'product_barcode'])
+@props(['id' => 'product_barcode', 'name' => 'barcode', 'value' => null])
 <div data-barcode-field>
     <label for="{{ $id }}" class="mb-1 block text-sm font-semibold text-gray-700">Código de barras</label>
     <div class="barcode-input-row">
-        <input type="text" id="{{ $id }}" name="barcode" value="{{ old('barcode') }}"
+        <input type="text" id="{{ $id }}" name="{{ $name }}" value="{{ old($name, $value) }}" {{ $attributes }}
             maxlength="100" autocomplete="off" data-barcode-input aria-describedby="{{ $id }}-status"
             class="w-full rounded-md border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
         <button type="button" class="barcode-scan-button" data-barcode-scan aria-haspopup="dialog" aria-controls="barcode-scanner-dialog" aria-expanded="false">

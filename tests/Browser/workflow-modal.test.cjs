@@ -156,3 +156,80 @@ test('delegated rows work and messages from other windows or origins are ignored
         await context.close();
     }
 });
+
+test('native request forms report lifecycle and server-confirmed saves without a nested browser frame', async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    try {
+        await page.route('http://native-workflow.test/**', route => {
+            const saved = new URL(route.request().url()).pathname === '/saved';
+            return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head><style>${css}</style></head><body class="workflow-page request-creation-page">
+                <h1 data-workflow-heading>Solicitud de mezcla</h1><button data-workflow-popup-close>Cerrar</button>
+                <form id="formularioSolicitud"><div class="flex"><div><label>Dato clínico de prueba</label><input value="Sin guardar"></div></div></form>
+                ${config({ embedded: true, requestCreation: true, requestCreated: saved })}
+                <script>window.nativeMessages=[];window.ReactNativeWebView={postMessage(value){window.nativeMessages.push(JSON.parse(value));}};</script>
+                ${scripts}</body></html>` });
+        });
+        await page.goto('http://native-workflow.test/create');
+        assert.deepEqual(await page.evaluate(() => window.nativeMessages), [
+            { type: 'mezclaspro:workflow-modal', action: 'ready', title: 'Solicitud de mezcla' },
+        ]);
+        assert.equal(await page.locator('html').evaluate(el => el.classList.contains('workflow-embedded')), true);
+        assert.equal(await page.locator('[data-workflow-heading]').isVisible(), false);
+        assert.equal(await page.locator('[data-workflow-popup-close]').isVisible(), false);
+        assert.equal(await page.locator('#formularioSolicitud').evaluate(el => el.scrollWidth <= window.innerWidth), true);
+        await page.evaluate(() => {
+            document.dispatchEvent(new CustomEvent('workflow-popup-state', { detail: { action: 'busy', busy: true } }));
+            document.dispatchEvent(new CustomEvent('workflow-popup-state', { detail: { action: 'busy', busy: false } }));
+        });
+        assert.deepEqual((await page.evaluate(() => window.nativeMessages)).slice(1), [
+            { type: 'mezclaspro:workflow-modal', action: 'busy', busy: true },
+            { type: 'mezclaspro:workflow-modal', action: 'busy', busy: false },
+        ]);
+        await page.goto('http://native-workflow.test/saved');
+        assert.deepEqual((await page.evaluate(() => window.nativeMessages)).map(item => item.action), ['ready', 'saved']);
+        assert.equal(context.pages().length, 1);
+    } finally { await context.close(); }
+});
+
+test('native bridge is ignored outside a request_popup configuration', async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    try {
+        for (const embedded of [false, true]) {
+            await page.setContent(`<!doctype html><html><body><h1 data-workflow-heading>Otro flujo</h1>
+                ${config({ embedded, requestCreation: false, requestCreated: false })}
+                <script>window.nativeMessages=[];window.ReactNativeWebView={postMessage(value){window.nativeMessages.push(value);}};</script>
+                ${scripts}</body></html>`);
+            assert.deepEqual(await page.evaluate(() => window.nativeMessages), []);
+            assert.equal(await page.locator('html').evaluate(el => el.classList.contains('workflow-embedded')), false);
+        }
+    } finally { await context.close(); }
+});
+
+test('request form iframe sends only lifecycle to a mobile web shell at another origin', async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    try {
+        await page.route('http://mobile-shell.test/**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><body>
+            <script>window.received=[];window.addEventListener('message',event=>{window.received.push({origin:event.origin,data:event.data});});</script>
+            <iframe src="http://clinical-form.test/create" title="Solicitud completa"></iframe></body></html>` }));
+        await page.route('http://clinical-form.test/**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><body>
+            <h1 data-workflow-heading>Encabezado privado de prueba</h1>
+            ${config({ embedded: true, requestCreation: true, requestCreated: false })}${scripts}</body></html>` }));
+        await page.goto('http://mobile-shell.test/');
+        await page.waitForFunction(() => window.received.length === 1);
+        assert.deepEqual(await page.evaluate(() => window.received), [
+            { origin: 'http://clinical-form.test', data: { type: 'mezclaspro:workflow-modal', action: 'ready' } },
+        ]);
+        await page.frameLocator('iframe').locator('body').evaluate(() => {
+            document.dispatchEvent(new CustomEvent('workflow-popup-state', { detail: { action: 'busy', busy: true, ignored: 'No reenviar' } }));
+            document.dispatchEvent(new CustomEvent('workflow-popup-state', { detail: { action: 'saved' } }));
+        });
+        await page.waitForFunction(() => window.received.length === 3);
+        assert.deepEqual((await page.evaluate(() => window.received)).slice(1), [
+            { origin: 'http://clinical-form.test', data: { type: 'mezclaspro:workflow-modal', action: 'busy', busy: true } },
+            { origin: 'http://clinical-form.test', data: { type: 'mezclaspro:workflow-modal', action: 'saved' } },
+        ]);
+    } finally { await context.close(); }
+});

@@ -1,0 +1,11 @@
+.catalog-barcode-edit {
+    display: inline-grid; place-items: center; width: 32px; height: 32px;
+    border: 1px solid #c7d2fe; border-radius: 7px; background: #fff; color: #37328a;
+}
+.catalog-barcode-edit svg { width: 17px; height: 17px; }
+.catalog-barcode-edit:hover { background: #eef2ff; border-color: #6366f1; }
+.catalog-barcode-edit:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.catalog-barcode-modal { width: min(620px, calc(100vw - 32px)); }
+.catalog-barcode-modal [data-barcode-product] { overflow-wrap: anywhere; }
+.catalog-barcode-modal form { overflow: hidden; }
+html.catalog-barcode-modal-open { overflow: hidden; }

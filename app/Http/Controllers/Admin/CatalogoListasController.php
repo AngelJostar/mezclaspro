@@ -623,13 +623,15 @@ class CatalogoListasController extends Controller
                         'presentation' => $presentation->presentacion ?? '-',
                         'commercial_name' => $presentation->marca ?: '-',
                         'barcode' => $presentation->barcode,
+                        'barcode_url' => route('admin.catalogo-listas.products.barcode', ['category' => $category, 'presentation' => $presentation->id]),
                         'stability_hours' => $presentation->stability_hours,
                         'lowest_price' => $lowest?->costo_unitario,
                         'lowest_date' => $lowest?->fecha_ingreso,
                         'last_price' => $latest?->costo_unitario,
                         'last_date' => $latest?->fecha_ingreso,
+                        'edit_in_modal' => true,
                         'edit_url' => $presentation->catalog
-                            ? route('admin.oncologicos.medicines.catalog.edit', $presentation->catalog)
+                            ? route('admin.oncologicos.medicines.catalog.edit', [$presentation->catalog, 'presentation_id' => $presentation->id])
                             : '#',
                     ];
                 });
@@ -662,13 +664,15 @@ class CatalogoListasController extends Controller
                         'presentation' => $presentation->presentacion ?: '-',
                         'commercial_name' => $presentation->denominacion_comercial ?: '-',
                         'barcode' => $presentation->barcode,
+                        'barcode_url' => route('admin.catalogo-listas.products.barcode', ['category' => 'nutricionales', 'presentation' => $presentation->id]),
                         'stability_hours' => $presentation->stability_hours,
                         'lowest_price' => null,
                         'lowest_date' => null,
                         'last_price' => null,
                         'last_date' => $latest?->fecha_ingreso,
+                        'edit_in_modal' => true,
                         'edit_url' => $presentation->catalog
-                            ? route('admin.nutricionales.medicines.edit', ['medicine' => $presentation->catalog])
+                            ? route('admin.nutricionales.medicines.edit', ['medicine' => $presentation->catalog, 'presentation_id' => $presentation->id])
                             : '#',
                     ];
                 });
@@ -704,6 +708,7 @@ class CatalogoListasController extends Controller
                         'presentation' => $presentation->presentacion ?: '-',
                         'commercial_name' => $presentation->denominacion_comercial ?: '-',
                         'barcode' => $presentation->barcode,
+                        'barcode_url' => route('admin.catalogo-listas.products.barcode', ['category' => 'insumos', 'presentation' => $presentation->id]),
                         'stability_hours' => null,
                         'lowest_price' => null,
                         'lowest_date' => null,

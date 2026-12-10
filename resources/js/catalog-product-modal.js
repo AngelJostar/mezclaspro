@@ -1,5 +1,6 @@
 import '../css/catalog-product-modal.css';
 import { initializeInventoryEntryForm } from './inventory-entry';
+import { initializeProductEditor } from './catalog-product-editor';
 
 function initializeProductModal() {
     const modal = document.querySelector('[data-product-modal]');
@@ -8,6 +9,10 @@ function initializeProductModal() {
     const host = modal.querySelector('[data-product-form-host]');
     const loading = modal.querySelector('[data-product-loading]');
     const loadError = modal.querySelector('[data-product-load-error]');
+    const title = modal.querySelector('.product-modal-header h2');
+    const description = modal.querySelector('.product-modal-header p');
+    const close = modal.querySelector('.product-modal-close');
+    const defaults = { title: title.textContent, description: description.textContent, close: close.getAttribute('aria-label') };
     let controller, trigger, activeUrl;
     let saving = false;
 
@@ -27,6 +32,7 @@ function initializeProductModal() {
         const save = form.querySelector('[data-save-product]');
         const saveLabel = save.querySelector('span').textContent;
         initializeInventoryEntryForm(form);
+        initializeProductEditor(form);
         const fields = form.querySelector('[data-product-fields]');
         const errors = form.querySelector('[data-product-errors]');
         const showErrors = (message, fieldErrors = {}) => {
@@ -103,12 +109,19 @@ function initializeProductModal() {
             const response = await fetch(activeUrl, { headers: { Accept: 'text/html' }, signal: request.signal });
             if (!response.ok || response.redirected) throw new Error('load');
             const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-            const form = page.querySelector('[data-new-product-form]');
+            const form = page.querySelector('[data-new-product-form], [data-product-editor-form]');
             if (!form || request.signal.aborted) throw new Error('load');
             host.replaceChildren(form);
             configureForm(form);
+            if (form.dataset.modalTitle) title.textContent = form.dataset.modalTitle;
+            if (form.dataset.modalDescription) description.textContent = form.dataset.modalDescription;
             form.elements.namedItem('generic_description')?.focus();
             form.querySelector('#catalog-select')?.focus();
+            if (form.matches('[data-product-editor]')) {
+                const row = [...form.querySelectorAll('.presentation-row')].find(item =>
+                    item.querySelector('[data-field="id"]').value === form.dataset.selectedPresentation);
+                (row?.querySelector('[data-barcode-input]') ?? form.querySelector('input:not([type="hidden"])'))?.focus();
+            }
         } catch (error) {
             if (!request.signal.aborted) loadError.hidden = false;
         } finally {
@@ -117,12 +130,17 @@ function initializeProductModal() {
     }
     modal.querySelector('[data-product-retry]').addEventListener('click', loadForm);
     const onClick = event => {
-        const link = event.target.closest('a[data-new-product="true"]');
+        const link = event.target.closest('a[data-new-product="true"], a[data-edit-product="true"]');
         if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || modal.open) return;
         const url = new URL(link.href, window.location.href);
         if (url.origin !== window.location.origin) return;
         event.preventDefault();
         url.searchParams.set('modal', '1');
+        if (link.dataset.returnCategory) url.searchParams.set('return_category', link.dataset.returnCategory);
+        const editing = link.dataset.editProduct === 'true';
+        title.textContent = editing ? 'Editar producto' : defaults.title;
+        description.textContent = editing ? 'Actualiza los datos y las presentaciones del producto.' : defaults.description;
+        close.setAttribute('aria-label', editing ? 'Cerrar edición de producto' : defaults.close);
         activeUrl = url.href;
         trigger = link;
         modal.showModal();

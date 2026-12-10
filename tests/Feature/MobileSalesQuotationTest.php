@@ -54,6 +54,80 @@ class MobileSalesQuotationTest extends TestCase
 
     private User $seller;
 
+    public function test_hospital_quotation_tabs_search_scope_and_hide_private_drafts(): void
+    {
+        (require database_path('migrations/2026_10_02_000004_create_hospital_quotation_requests_table.php'))->up();
+        (require database_path('migrations/2026_10_02_000006_add_capture_data_to_hospital_quotation_requests.php'))->up();
+        $client = User::findOrFail(2);
+        $client->forceFill(['hospital_id' => 1, 'is_active' => true])->save();
+        $client->syncRoles(Role::findOrCreate('Cliente', 'web'));
+        $makeRequest = fn (array $data) => \App\Models\HospitalQuotationRequest::create($data + [
+            'hospital_id' => 1, 'created_by' => $client->id, 'seller_id' => $this->seller->id,
+            'submission_key' => (string) Str::uuid(), 'category' => 'oncologicos',
+            'items' => [['presentation_id' => 1, 'quantity' => 50]], 'created_at' => '2026-10-02 10:00:00',
+        ]);
+        $pending = $makeRequest(['patient_name' => 'Elena Solis', 'observations' => 'Entrega especial']);
+        $linked = $makeRequest(['quotation_id' => 2, 'patient_name' => 'Paciente respondido']);
+        $review = $makeRequest(['quotation_id' => 1, 'patient_name' => 'Paciente en revision']);
+        $foreign = $makeRequest(['hospital_id' => 2, 'patient_name' => 'Paciente ajeno']);
+        $this->actingAs($client);
+
+        $received = $this->getJson('/api/mobile/hospital/quotations')->assertOk()
+            ->assertJsonPath('total', 3)->assertJsonPath('data.0.source', 'quotation');
+        $this->assertEqualsCanonicalizing([2, 3, 4], array_column($received->json('data'), 'id'));
+        $all = $this->getJson('/api/mobile/hospital/quotations?tab=all')->assertOk()->assertJsonPath('total', 5);
+        $rows = collect($all->json('data'));
+        $this->assertEqualsCanonicalizing([$pending->id, $review->id], $rows->where('source', 'request')->pluck('id')->all());
+        $this->assertCount(1, $rows->where('source', 'quotation')->where('id', 2));
+        $this->assertSame($linked->id, $rows->where('source', 'quotation')->firstWhere('id', 2)['request_id']);
+        $reviewRow = $rows->where('source', 'request')->firstWhere('id', $review->id);
+        $this->assertNull($reviewRow['quotation_id']);
+        $this->assertNull($reviewRow['quotation_folio']);
+        $this->assertSame('revision', $reviewRow['status_code']);
+        $this->assertSame([['presentation_id' => 1, 'quantity' => 50]], $reviewRow['items']);
+        $all->assertJsonMissing(['folio' => 'COT-000001'])->assertJsonMissing(['folio' => $foreign->folio])
+            ->assertJsonMissing(['folio' => 'COT-000005']);
+        $this->getJson('/api/mobile/hospital/quotations?tab=all&search=Elena')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.folio', $pending->folio);
+        $this->getJson('/api/mobile/hospital/quotations?tab=all&search=Entrega%20especial')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.folio', $pending->folio);
+        $this->getJson('/api/mobile/hospital/quotations?search=Elena')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/mobile/hospital/quotations?search='.$linked->folio)->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.folio', 'COT-000002');
+        $this->getJson('/api/mobile/hospital/quotations?tab=all&search=COT-000005')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/mobile/hospital/quotations?tab=all&search=nutri')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.category', 'nutricionales');
+        $this->getJson('/api/mobile/hospital/quotations?tab=unexpected')->assertUnprocessable();
+        $this->getJson('/api/mobile/hospital/quotations?search='.str_repeat('a', 201))->assertUnprocessable();
+        $this->getJson('/api/mobile/hospital/quotations?page=0')->assertUnprocessable();
+        $client->forceFill(['is_active' => false])->save();
+        $this->getJson('/api/mobile/hospital/quotations?tab=all')->assertForbidden();
+    }
+
+    public function test_hospital_quotation_feed_paginates_both_sources_in_a_stable_order(): void
+    {
+        (require database_path('migrations/2026_10_02_000004_create_hospital_quotation_requests_table.php'))->up();
+        (require database_path('migrations/2026_10_02_000006_add_capture_data_to_hospital_quotation_requests.php'))->up();
+        $client = User::findOrFail(2);
+        $client->forceFill(['hospital_id' => 1, 'is_active' => true])->save();
+        $client->syncRoles(Role::findOrCreate('Cliente', 'web'));
+        for ($i = 0; $i < 22; $i++) {
+            \App\Models\HospitalQuotationRequest::create([
+                'hospital_id' => 1, 'created_by' => $client->id, 'submission_key' => (string) Str::uuid(),
+                'category' => 'oncologicos', 'items' => [], 'created_at' => '2026-10-02 10:00:00',
+            ]);
+        }
+        $this->actingAs($client);
+        $first = $this->getJson('/api/mobile/hospital/quotations?tab=all')->assertOk()
+            ->assertJsonPath('total', 25)->assertJsonCount(20, 'data')->assertJsonPath('data.0.id', 22);
+        $again = $this->getJson('/api/mobile/hospital/quotations?tab=all')->assertOk();
+        $this->assertSame($first->json('data'), $again->json('data'));
+        $second = $this->getJson('/api/mobile/hospital/quotations?tab=all&page=2')->assertOk()
+            ->assertJsonCount(5, 'data')->assertJsonPath('data.0.id', 2)->assertJsonPath('data.0.source', 'request');
+        $keys = fn ($response) => collect($response->json('data'))->map(fn ($row) => $row['source'].':'.$row['id'])->all();
+        $this->assertEmpty(array_intersect($keys($first), $keys($second)));
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

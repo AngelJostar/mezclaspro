@@ -28,6 +28,11 @@ Route::get('/aviso-de-privacidad', function () {
     return view('aviso-de-privacidad');
 });
 
+Route::get('/mobile/hospital/mixture-request/{token}', [\App\Http\Controllers\Api\Mobile\MobileHospitalMixtureAccessController::class, 'open'])
+    ->where('token', '[A-Za-z0-9]{64}')
+    ->middleware(['signed:relative', 'throttle:20,1'])
+    ->name('mobile.hospital.mixture-request.open');
+
 
 // Route::middleware([
 //     'auth:sanctum',

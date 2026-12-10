@@ -146,7 +146,8 @@ test('product popup preserves the existing forms, cancels safely and persists ba
                     await page.getByRole('searchbox').fill('0001234567890');
                     assert.equal(await page.locator('.catalog-row:visible').count(), 1);
                     const headers = await page.locator('#catalogTable thead th').allTextContents();
-                    assert.match(headers.at(-2), /Código de barras/);
+                    assert.match(headers.at(-3), /Código de barras/);
+                    assert.match(headers.at(-2), /Editar código/);
                     assert.match(headers.at(-1), /Editar/);
                     assert.deepEqual(errors, []);
                 } finally {

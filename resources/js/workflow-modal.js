@@ -10,10 +10,24 @@ function initializeWorkflowModal() {
     const config = JSON.parse(configElement.textContent);
 
     if (config.embedded) {
-        const isEmbedded = window.parent !== window;
+        const isFrame = window.parent !== window;
+        // Only request_popup pages may communicate with the native hospital shell.
+        const isNative = config.requestCreation && typeof window.ReactNativeWebView?.postMessage === 'function';
+        const isEmbedded = isFrame || isNative;
+        if (isNative) document.documentElement.classList.add('workflow-embedded');
         let busy = false;
         const notifyParent = (action, extra = {}) => {
-            if (isEmbedded) window.parent.postMessage({ type: messageType, action, ...extra }, window.location.origin);
+            const message = { type: messageType, action, ...extra };
+            if (isNative) {
+                window.ReactNativeWebView.postMessage(JSON.stringify(message));
+            } else if (isFrame) {
+                // The mobile web shell can use another port. Send lifecycle only;
+                // its receiver must verify this origin and the iframe window.
+                const payload = config.requestCreation
+                    ? { type: messageType, action, ...(action === 'busy' ? { busy: Boolean(extra.busy) } : {}) }
+                    : message;
+                window.parent.postMessage(payload, config.requestCreation ? '*' : window.location.origin);
+            }
         };
         notifyParent('ready', { title: document.querySelector('[data-workflow-heading]')?.textContent.replace(/\s+/g, ' ').trim() });
         if (config.requestCreated) notifyParent('saved');

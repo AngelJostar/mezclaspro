@@ -175,10 +175,68 @@ class MobileHospitalController extends Controller
     public function quotations(Request $request)
     {
         $user = $this->hospitalUser($request);
-        return response()->json($this->visibleQuotations($user)->with('seller')->latest('id')->paginate(20)->through(fn ($q) => [
-            'id' => $q->id, 'folio' => $q->folio, 'category' => $q->category, 'status' => $q->status_label,
-            'total' => $q->total, 'seller' => $q->seller_name, 'created_at' => $q->created_at?->toIso8601String(),
-        ]));
+        $data = $request->validate([
+            'tab' => ['nullable', 'in:received,all'],
+            'search' => ['nullable', 'string', 'max:200'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $search = trim($data['search'] ?? '');
+        $pattern = '%'.$search.'%';
+        $folioId = null; $folioType = null;
+        if (preg_match('/^(?:(COT|SC)-)?0*(\d+)$/i', $search, $match)) {
+            $folioType = strtoupper($match[1]);
+            $folioId = $match[2];
+        }
+        $requests = HospitalQuotationRequest::where('hospital_id', $user->hospital_id);
+        if ($search !== '') {
+            $requests->where(fn ($query) => $query->where('patient_name', 'like', $pattern)
+                ->orWhere('observations', 'like', $pattern)->orWhere('category', 'like', $pattern)
+                ->when($folioId !== null && $folioType !== 'COT', fn ($q) => $q->orWhere('id', $folioId)));
+        }
+        $quotes = $this->visibleQuotations($user);
+        if ($search !== '') {
+            $quotes->where(fn ($query) => $query->where('patient_name', 'like', $pattern)
+                ->orWhere('category', 'like', $pattern)
+                ->when($folioId !== null && $folioType !== 'SC', fn ($q) => $q->orWhere('id', $folioId))
+                ->orWhereIn('id', (clone $requests)->whereNotNull('quotation_id')->select('quotation_id')));
+        }
+        $entries = $quotes->select(['id', 'created_at'])->selectRaw("'quotation' as source")->toBase();
+        if (($data['tab'] ?? 'received') === 'all') {
+            // A request remains visible during review, but its private draft never leaves the server.
+            $pendingRequests = (clone $requests)->whereDoesntHave('quotation', fn ($q) => $q
+                ->where('hospital_id', $user->hospital_id)->where('status', '<>', 'borrador'));
+            $entries->unionAll($pendingRequests->select(['id', 'created_at'])->selectRaw("'request' as source")->toBase());
+        }
+        $page = DB::query()->fromSub($entries, 'hospital_quotations')
+            ->orderByDesc('created_at')->orderByDesc('id')->orderBy('source')->paginate(20);
+        $quotationIds = $page->getCollection()->where('source', 'quotation')->pluck('id');
+        $requestIds = $page->getCollection()->where('source', 'request')->pluck('id');
+        $quotations = $this->visibleQuotations($user)->with('seller')->whereIn('id', $quotationIds)->get()->keyBy('id');
+        $hospitalRequests = HospitalQuotationRequest::with('seller')->where('hospital_id', $user->hospital_id)
+            ->where(fn ($q) => $q->whereIn('id', $requestIds)->orWhereIn('quotation_id', $quotationIds))->get();
+        $page->setCollection($page->getCollection()->filter(fn ($entry) => $entry->source === 'quotation'
+            ? $quotations->has($entry->id) : $hospitalRequests->contains('id', $entry->id))->values());
+        return response()->json($page->through(function ($entry) use ($quotations, $hospitalRequests) {
+            if ($entry->source === 'quotation') {
+                $q = $quotations->get($entry->id);
+                $source = $hospitalRequests->firstWhere('quotation_id', $q->id);
+                return ['id' => $q->id, 'source' => 'quotation', 'folio' => $q->folio, 'category' => $q->category,
+                    'status' => $q->status_label, 'status_code' => $q->status, 'total' => $q->total,
+                    'seller' => $q->seller_name, 'created_at' => $q->created_at?->toIso8601String(),
+                    'patient_name' => $q->patient_name, 'request_id' => $source?->id,
+                    'description' => $source ? 'Solicitud de cotización '.$source->folio : 'Cotización '.$q->folio];
+            }
+            $record = $hospitalRequests->firstWhere('id', $entry->id);
+            return ['id' => $record->id, 'source' => 'request', 'folio' => $record->folio, 'category' => $record->category,
+                'status' => $record->quotation_id ? 'En revisión por Ventas' : 'Enviada a Ventas',
+                'status_code' => $record->quotation_id ? 'revision' : 'solicitada',
+                'seller' => $record->seller ? trim($record->seller->name.' '.$record->seller->lastname) : 'Pendiente de asignación',
+                'total' => data_get($record->capture_data, 'pricing_snapshot.total'),
+                'created_at' => $record->created_at?->toIso8601String(),
+                'items' => $record->items, 'observations' => $record->observations, 'patient_name' => $record->patient_name,
+                'has_attachment' => (bool) $record->attachment_path, 'capture_data' => $record->capture_data,
+                'quotation_id' => null, 'quotation_folio' => null, 'description' => 'Solicitud de cotización '.$record->folio];
+        }));
     }
 
     public function quotation(Request $request, int $quotation)
