@@ -76,7 +76,8 @@ class CatalogProductController extends Controller
             ]);
         }
 
-        return view('admin.catalogo-listas.product-form', [
+        return view($request->boolean('modal') ? 'admin.catalogo-listas.partials.product-form' : 'admin.catalogo-listas.product-form', [
+            'inModal' => $request->boolean('modal'),
             'category' => $category,
             'mode' => 'catalogo',
             'categories' => CatalogoListasController::CATEGORIES,
@@ -109,6 +110,7 @@ class CatalogProductController extends Controller
             'commercial_name' => ['required', 'string', 'max:255'],
             'stability_hours' => ['required', 'integer', 'min:1', 'max:8760'],
             'manufacturer' => ['nullable', 'string', 'max:255'],
+            'barcode' => ['nullable', 'string', 'max:100'],
             'diluents' => ['nullable', 'array'],
             'diluents.*' => ['integer', 'exists:diluents,id'],
             'routes' => ['nullable', 'array'],
@@ -197,11 +199,11 @@ class CatalogProductController extends Controller
             : 'Producto agregado correctamente al catalogo de '
                 . CatalogoListasController::CATEGORIES[$category]['label'] . '.';
 
-        if ($isSupplies && $request->expectsJson()) {
+        if ($request->expectsJson()) {
             $request->session()->flash('success', $message);
             return response()->json([
                 'message' => $message,
-                'redirect' => route('admin.catalogo-listas.catalog', ['category' => 'insumos']),
+                'redirect' => route('admin.catalogo-listas.catalog', ['category' => $category]),
             ], 201);
         }
 
@@ -250,6 +252,7 @@ class CatalogProductController extends Controller
         }
 
         $catalog->presentations()->create([
+            'barcode' => blank($data['barcode'] ?? null) ? null : trim($data['barcode']),
             'presentacion' => trim($data['presentation']),
             'contenido_valor' => $data['concentration'],
             'contenido_unidad' => 'mg',
@@ -344,6 +347,7 @@ class CatalogProductController extends Controller
         }
 
         NutritionMedicinePresentation::create([
+            'barcode' => blank($data['barcode'] ?? null) ? null : trim($data['barcode']),
             'nutrition_medicine_catalog_id' => $catalog->id,
             'denominacion_comercial' => trim($data['commercial_name']),
             'presentacion' => trim($data['presentation']),
@@ -376,6 +380,7 @@ class CatalogProductController extends Controller
         }
 
         DiluentPresentation::create([
+            'barcode' => blank($data['barcode'] ?? null) ? null : trim($data['barcode']),
             'diluent_id' => $diluent->id,
             'laboratory_id' => $data['laboratory_id'],
             'warehouse_id' => $data['warehouse_id'],

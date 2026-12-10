@@ -182,6 +182,7 @@ class DiluentPresentationController extends Controller
             'volume_ml'              => 'required|numeric|min:0.01',
             'denominacion_comercial' => 'nullable|string|max:255',
             'fabricante'             => 'nullable|string|max:255',
+            'barcode'                => 'nullable|string|max:100',
             'lote'                   => 'nullable|string|max:100',
             'caducidad'              => 'nullable|date',
             'fecha_ingreso'          => 'nullable|date',
@@ -191,6 +192,9 @@ class DiluentPresentationController extends Controller
 
         $data['is_active'] = $request->boolean('is_active', true);
         $data['stock_actual'] = (float) ($data['stock_actual'] ?? 0);
+        if (array_key_exists('barcode', $data)) {
+            $data['barcode'] = blank($data['barcode']) ? null : trim($data['barcode']);
+        }
 
         $warehouseBelongsToLaboratory = Warehouse::query()
             ->whereKey($data['warehouse_id'])

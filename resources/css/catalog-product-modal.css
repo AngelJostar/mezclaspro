@@ -1,0 +1,41 @@
+.product-modal {
+    width: min(1200px, calc(100vw - 32px));
+    max-width: none;
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid #d8e2ef;
+    border-radius: 12px;
+    background: white;
+    color: #172d52;
+    box-shadow: 0 20px 70px #172d5233;
+    overflow: hidden;
+}
+.product-modal[open] { display: flex; flex-direction: column; }
+.product-modal::backdrop { background: rgb(21 38 58 / 48%); }
+html.product-modal-open { overflow: hidden; }
+.product-modal [hidden] { display: none !important; }
+.product-modal-header { display: flex; align-items: flex-start; gap: 20px; padding: 22px 26px; border-bottom: 1px solid #d8e2ef; flex-shrink: 0; }
+.product-modal-header h2 { font-size: 22px; font-weight: 700; line-height: 1.35; }
+.product-modal-header p { margin-top: 5px; color: #657796; font-size: 14px; }
+.product-modal-close { display: grid; place-items: center; flex-shrink: 0; margin-left: auto; width: 36px; height: 36px; font-size: 28px; line-height: 1; border: 1px solid #d8e2ef; border-radius: 6px; }
+.product-modal-close:hover { background: #f1f5f9; }
+.product-modal [data-product-form-host], .product-modal form { display: flex; flex-direction: column; min-height: 0; }
+.product-modal-body { padding: 24px 26px; overflow-y: auto; overscroll-behavior: contain; }
+.product-modal fieldset { padding: 0; border: 0; margin: 0; }
+.product-modal-footer { display: flex; justify-content: flex-end; gap: 12px; padding: 18px 26px; border-top: 1px solid #d8e2ef; flex-shrink: 0; }
+.product-modal button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.product-modal button:disabled, .product-modal fieldset:disabled { opacity: .6; cursor: wait; }
+.product-modal [aria-invalid="true"] { border-color: #dc2626; }
+.product-modal-loading, .product-modal-load-error { padding: 24px 26px; }
+.product-modal-load-error { color: #b91c1c; }
+.product-modal-load-error button { margin-top: 12px; padding: 8px 14px; border: 1px solid #d8e2ef; border-radius: 6px; }
+@media (max-width: 600px) {
+    .product-modal { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+    .product-modal-header { padding: 16px; gap: 12px; }
+    .product-modal-header h2 { font-size: 20px; }
+    .product-modal-header p { font-size: 12px; }
+    .product-modal-body { padding: 20px 16px; }
+    .product-modal-footer { padding: 14px 16px; gap: 8px; }
+    .product-modal-footer button { flex: 1; padding-left: 10px; padding-right: 10px; }
+}

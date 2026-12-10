@@ -70,6 +70,13 @@
                 </div>
 
                 <div>
+                    <label for="barcode" class="block text-sm font-medium text-gray-700 mb-1">Código de barras</label>
+                    <input type="text" id="barcode" name="barcode" maxlength="100" autocomplete="off"
+                        value="{{ old('barcode', $presentation->barcode) }}"
+                        class="w-full px-3 py-2 border rounded focus:ring focus:ring-blue-200 focus:outline-none">
+                </div>
+
+                <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Lote</label>
                     <input type="text" name="lote" value="{{ old('lote', $presentation->lote) }}"
                         class="w-full px-3 py-2 border rounded focus:ring focus:ring-blue-200 focus:outline-none">

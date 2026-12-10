@@ -94,6 +94,7 @@
                             'id' => $presentation->id,
                             'denominacion_comercial' => $presentation->denominacion_comercial,
                             'fabricante' => $presentation->fabricante,
+                            'barcode' => $presentation->barcode,
                             'presentacion' => $presentation->presentacion,
                             'presentacion_ml' => $presentation->presentacion_ml,
                             'stability_hours' => $presentation->stability_hours,
@@ -150,6 +151,12 @@
                                 placeholder="Ej. Prodifem" />
                         </div>
 
+
+                        <div>
+                            <x-label class="mb-2" for="barcode-{{ $index }}">Código de barras</x-label>
+                            <x-input type="text" id="barcode-{{ $index }}" name="presentations[{{ $index }}][barcode]"
+                                value="{{ $presentation['barcode'] ?? '' }}" maxlength="100" autocomplete="off" class="w-full" />
+                        </div>
 
                         <div>
                             <x-label class="mb-2">
@@ -292,6 +299,11 @@
                                         name="presentations[${index}][fabricante]"
                                         class="w-full rounded border-gray-300"
                                         placeholder="Ej. Prodifem" />
+                                </div>
+                                <div>
+                                    <label for="barcode-${index}" class="block mb-2 text-sm font-medium text-gray-700">Código de barras</label>
+                                    <input type="text" id="barcode-${index}" name="presentations[${index}][barcode]"
+                                        maxlength="100" autocomplete="off" class="w-full rounded border-gray-300" />
                                 </div>
                                 <div>
                                     <label class="block mb-2 text-sm font-medium text-gray-700">

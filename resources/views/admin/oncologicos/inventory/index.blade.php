@@ -31,7 +31,7 @@
                 Volver al almacén
             </a>
 
-            <a href="{{ route('admin.oncologicos.inventory.ingresoForm', [
+            <a data-new-product="true" href="{{ route('admin.oncologicos.inventory.ingresoForm', [
                 'laboratory_id' => $laboratoryId,
                 'warehouse_id' => $warehouseId,
                 'category' => $category ?? '',
@@ -344,7 +344,7 @@
                                     </td>
 
                                     <td class="px-4 py-3 text-center align-top whitespace-nowrap">
-                                        <a href="{{ route('admin.oncologicos.inventory.ingresoForm', [
+                                        <a data-new-product="true" href="{{ route('admin.oncologicos.inventory.ingresoForm', [
                                             'laboratory_id' => $laboratoryId,
                                             'warehouse_id' => $warehouseId,
                                             'presentation_id' => $presentation['presentation_id'],
@@ -373,6 +373,8 @@
         @endforelse
     </div>
 
+
+    @include('admin.oncologicos.inventory.partials.entry-modal')
 
     @push('js')
         <script>

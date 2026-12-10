@@ -21,7 +21,7 @@
                 <div><p class="mb-2 text-sm font-semibold">Diluyentes permitidos</p><div class="max-h-40 space-y-1 overflow-auto rounded border p-3">@foreach($diluents as $diluent)<label class="block text-sm"><input type="checkbox" name="diluents[]" value="{{ $diluent->id }}" @checked(in_array($diluent->id, old('diluents', $selectedDiluents)))> {{ $diluent->denominacion_generica }}</label>@endforeach</div></div>
                 <div><p class="mb-2 text-sm font-semibold">Vias de administracion</p><div class="max-h-40 space-y-1 overflow-auto rounded border p-3">@foreach($routes as $route)<label class="block text-sm"><input type="checkbox" name="routes[]" value="{{ $route->id }}" @checked(in_array($route->id, old('routes', $selectedRoutes)))> {{ $route->name }}</label>@endforeach</div></div>
             </section>
-            @php($presentations = old('presentations', $medicamento->presentations->map(fn ($presentation) => $presentation->only(['id', 'presentacion', 'marca', 'fabricante', 'contenido_valor', 'contenido_unidad', 'cantidad_medicamento', 'volumen_diluyente', 'precio_frasco', 'stability_hours', 'is_available']))->values()->all()))
+            @php($presentations = old('presentations', $medicamento->presentations->map(fn ($presentation) => $presentation->only(['id', 'presentacion', 'marca', 'fabricante', 'barcode', 'contenido_valor', 'contenido_unidad', 'cantidad_medicamento', 'volumen_diluyente', 'precio_frasco', 'stability_hours', 'is_available']))->values()->all()))
             <section><div class="mb-3 flex justify-between"><h2 class="text-lg font-semibold">Presentaciones</h2><button type="button" id="add-presentation" class="rounded bg-blue-900 px-3 py-2 text-sm font-semibold text-white">Agregar presentacion</button></div><div id="presentation-rows" class="space-y-4"></div></section>
             <div class="flex justify-end"><x-button>Guardar cambios</x-button></div>
         </form>
@@ -59,6 +59,7 @@
                 <label class="text-sm">Presentacion<input required class="mt-1 w-full rounded border-gray-300" data-field="presentacion"></label>
                 <label class="text-sm">Marca<input class="mt-1 w-full rounded border-gray-300" data-field="marca"></label>
                 <label class="text-sm">Fabricante<input class="mt-1 w-full rounded border-gray-300" data-field="fabricante"></label>
+                <label class="text-sm">Código de barras<input type="text" maxlength="100" class="mt-1 w-full rounded border-gray-300" data-field="barcode" autocomplete="off"></label>
                 <label class="text-sm">Contenido<input required type="number" step=".0001" min="0" class="mt-1 w-full rounded border-gray-300" data-field="contenido_valor"></label>
                 <label class="text-sm">Unidad<select class="mt-1 w-full rounded border-gray-300" data-field="contenido_unidad"><option>mg</option><option>g</option><option>ml</option><option>UI</option><option>smg</option></select></label>
                 <label class="text-sm">Medicamento (mg)<input type="number" step=".0001" min="0" class="mt-1 w-full rounded border-gray-300" data-field="cantidad_medicamento"></label>

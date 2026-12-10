@@ -121,6 +121,7 @@ class MedicineCatalogController extends Controller
             'presentations.*.presentacion' => 'required|string|max:255',
             'presentations.*.marca' => 'nullable|string|max:255',
             'presentations.*.fabricante' => 'nullable|string|max:255',
+            'presentations.*.barcode' => 'nullable|string|max:100',
             'presentations.*.contenido_valor' => 'required|numeric|min:0.0001',
             'presentations.*.contenido_unidad' => 'required|in:mg,g,ml,UI,smg',
             'presentations.*.cantidad_medicamento' => 'nullable|numeric|min:0',
@@ -165,6 +166,9 @@ class MedicineCatalogController extends Controller
                     'is_available' => isset($row['is_available']) ? (bool) $row['is_available'] : true,
                 ];
                 $presentation = ! empty($row['id']) ? $medicamento->presentations()->findOrFail($row['id']) : new MedicinePresentation();
+                if (array_key_exists('barcode', $row)) {
+                    $attributes['barcode'] = blank($row['barcode']) ? null : trim($row['barcode']);
+                }
                 $presentation->fill($attributes);
                 $presentation->catalog()->associate($medicamento);
                 $presentation->save();

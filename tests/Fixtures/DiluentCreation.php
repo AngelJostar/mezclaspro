@@ -15,6 +15,7 @@ class DiluentCreation
         Schema::table('warehouses', fn (Blueprint $table) => $table->boolean('is_active')->default(true));
         Schema::table('diluents', fn (Blueprint $table) => $table->timestamps());
         Schema::table('diluent_presentations', function (Blueprint $table) {
+            $table->string('barcode', 100)->nullable();
             $table->decimal('stock_inicial', 12, 2)->default(0);
             $table->decimal('stock_reservado', 12, 2)->default(0);
             $table->timestamps();

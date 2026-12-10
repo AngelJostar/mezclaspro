@@ -151,6 +151,7 @@ class MedicineController extends Controller
             'presentations.*.stability_hours' => 'nullable|integer|min:1|max:8760',
             'presentations.*.is_available' => 'nullable|boolean',
             'presentations.*.id' => 'nullable|integer|exists:nutrition_medicine_presentations,id',
+            'presentations.*.barcode' => 'nullable|string|max:100',
 
         ]);
 
@@ -203,6 +204,10 @@ class MedicineController extends Controller
                 $presentationModel = !empty($presentation['id'])
                     ? $medicine->presentations()->find($presentation['id'])
                     : null;
+
+                if (array_key_exists('barcode', $presentation)) {
+                    $presentationData['barcode'] = blank($presentation['barcode']) ? null : trim($presentation['barcode']);
+                }
 
                 if ($presentationModel) {
                     $presentationModel->update($presentationData);

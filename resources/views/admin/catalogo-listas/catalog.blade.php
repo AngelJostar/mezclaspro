@@ -46,6 +46,7 @@
                     <x-table-action-link href="{{ $isConsumablesCatalog ? route('admin.consumables.catalog.create') : route('admin.catalogo-listas.products.create', ['category' => $category]) }}" variant="green" icon="fa-solid fa-plus"
                         :data-new-diluent="$isSuppliesCatalog && !$isConsumablesCatalog ? 'true' : null"
                         :data-new-consumable="$isConsumablesCatalog ? 'true' : null"
+                        :data-new-product="!$isSuppliesCatalog ? 'true' : null"
                         class="shrink-0">
                         {{ $isSuppliesCatalog ? 'Nuevo ' . $supplyName : 'Nuevo producto' }}
                     </x-table-action-link>
@@ -63,6 +64,8 @@
             @include('admin.catalogo-listas.partials.diluent-modal')
         @elseif ($isConsumablesCatalog)
             @include('admin.catalogo-listas.partials.consumable-modal')
+        @elseif (!$showCategoryColumn)
+            @include('admin.catalogo-listas.partials.product-modal')
         @endif
 
         @unless ($isSuppliesCatalog)
@@ -86,6 +89,7 @@
                             <x-filterable-table-header column="8" trigger-class="js-catalog-column-filter" align="center">Caducidad</x-filterable-table-header>
                             <x-filterable-table-header column="9" trigger-class="js-catalog-column-filter" align="right">Existencia</x-filterable-table-header>
                             <x-filterable-table-header column="10" trigger-class="js-catalog-column-filter" align="center">Estado</x-filterable-table-header>
+                            <x-filterable-table-header column="11" trigger-class="js-catalog-column-filter">Código de barras</x-filterable-table-header>
                             @if ($canEditGenericMedication)
                                 <th class="whitespace-nowrap px-3 py-2 text-center font-bold uppercase">Editar</th>
                             @endif
@@ -95,7 +99,7 @@
                     <tbody class="divide-y divide-gray-200 bg-white">
                         @forelse ($rows as $row)
                             <tr class="catalog-row hover:bg-gray-50"
-                                data-search="{{ Str::lower(($row->product ?? '') . ' ' . ($row->dose ?? '') . ' ' . ($row->presentation ?? '') . ' ' . ($row->commercial_name ?? '') . ' ' . ($row->manufacturer ?? '') . ' ' . ($row->central ?? '') . ' ' . ($row->warehouse ?? '') . ' ' . ($row->lot ?? '')) }}">
+                                data-search="{{ Str::lower(($row->product ?? '') . ' ' . ($row->dose ?? '') . ' ' . ($row->presentation ?? '') . ' ' . ($row->commercial_name ?? '') . ' ' . ($row->manufacturer ?? '') . ' ' . ($row->central ?? '') . ' ' . ($row->warehouse ?? '') . ' ' . ($row->lot ?? '') . ' ' . ($row->barcode ?? '')) }}">
                                 <td class="max-w-xs px-3 py-2 font-semibold text-gray-900">{{ $row->product }}</td>
                                 <td class="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums text-gray-700">{{ $row->dose }}</td>
                                 <td class="max-w-xs px-3 py-2 text-gray-700">{{ $row->presentation ?: '-' }}</td>
@@ -117,6 +121,7 @@
                                         <span class="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-[11px] font-bold text-gray-600">Inactivo</span>
                                     @endif
                                 </td>
+                                <td class="whitespace-nowrap px-3 py-2 text-gray-700 tabular-nums">{{ filled($row->barcode ?? null) ? $row->barcode : 'Sin registrar' }}</td>
                                 @if ($canEditGenericMedication)
                                     <td class="px-3 py-2 text-center">
                                         @if ($row->edit_url !== '#')
@@ -131,7 +136,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ 11 + ($canEditGenericMedication ? 1 : 0) }}" class="px-3 py-8 text-center text-sm text-gray-500">
+                                <td colspan="{{ 12 + ($canEditGenericMedication ? 1 : 0) }}" class="px-3 py-8 text-center text-sm text-gray-500">
                                     No hay diluyentes registrados para esta categoria.
                                 </td>
                             </tr>
@@ -155,6 +160,7 @@
                         <x-filterable-table-header :column="$columnOffset + 6" trigger-class="js-catalog-column-filter" align="center">Fecha</x-filterable-table-header>
                         <x-filterable-table-header :column="$columnOffset + 7" trigger-class="js-catalog-column-filter" align="right">Ultimo precio de compra</x-filterable-table-header>
                         <x-filterable-table-header :column="$columnOffset + 8" trigger-class="js-catalog-column-filter" align="center">Fecha</x-filterable-table-header>
+                        <x-filterable-table-header :column="$columnOffset + 9" trigger-class="js-catalog-column-filter">Código de barras</x-filterable-table-header>
                         @if ($canEditGenericMedication)
                             <th class="whitespace-nowrap px-3 py-2 text-center font-bold uppercase">Editar</th>
                         @endif
@@ -164,7 +170,7 @@
                 <tbody class="divide-y divide-gray-200 bg-white">
                     @forelse ($rows as $row)
                         <tr class="catalog-row hover:bg-gray-50"
-                            data-search="{{ Str::lower(($row->category_label ?? '') . ' ' . ($row->product ?? '') . ' ' . ($row->presentation ?? '') . ' ' . ($row->commercial_name ?? '') . ' ' . ($row->stability_hours ?? 'sin capturar')) }}">
+                            data-search="{{ Str::lower(($row->category_label ?? '') . ' ' . ($row->product ?? '') . ' ' . ($row->presentation ?? '') . ' ' . ($row->commercial_name ?? '') . ' ' . ($row->stability_hours ?? 'sin capturar') . ' ' . ($row->barcode ?? '')) }}">
                             @if ($showCategoryColumn)
                                 <td class="whitespace-nowrap px-3 py-2">
                                     <span @class([
@@ -230,6 +236,7 @@
                             <td class="px-3 py-2 text-center text-gray-600">
                                 {{ $row->last_date ? \Carbon\Carbon::parse($row->last_date)->format('d/m/Y') : '-' }}
                             </td>
+                            <td class="whitespace-nowrap px-3 py-2 text-gray-700 tabular-nums">{{ filled($row->barcode ?? null) ? $row->barcode : 'Sin registrar' }}</td>
                             @if ($canEditGenericMedication)
                                 <td class="px-3 py-2 text-center">
                                     @if ($row->edit_url !== '#')
@@ -244,7 +251,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ ($showCategoryColumn ? 11 : 10) + ($canEditGenericMedication ? 1 : 0) }}" class="px-3 py-8 text-center text-sm text-gray-500">
+                            <td colspan="{{ ($showCategoryColumn ? 12 : 11) + ($canEditGenericMedication ? 1 : 0) }}" class="px-3 py-8 text-center text-sm text-gray-500">
                                 No hay productos registrados para esta categoria.
                             </td>
                         </tr>
