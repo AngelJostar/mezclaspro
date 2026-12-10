@@ -10,6 +10,7 @@ class DiluentPresentation extends Model
     protected $fillable = [
         'diluent_id',
         'catalog_presentation_id',
+        'barcode',
         'laboratory_id',
         'warehouse_id',
         'presentacion',             // ej. "Bolsa 500 mL"

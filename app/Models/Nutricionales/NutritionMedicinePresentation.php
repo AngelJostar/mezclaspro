@@ -14,6 +14,7 @@ class NutritionMedicinePresentation extends Model
 
     protected $fillable = [
         'external_code',
+        'barcode',
         'nutrition_medicine_catalog_id',
         'denominacion_comercial',
         'fabricante',

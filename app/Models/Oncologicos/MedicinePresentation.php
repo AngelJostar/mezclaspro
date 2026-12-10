@@ -14,6 +14,7 @@ class MedicinePresentation extends Model
 
     protected $fillable = [
         'external_code',
+        'barcode',
         'catalog_id',
         'presentacion',
         'contenido_valor',

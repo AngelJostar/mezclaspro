@@ -268,6 +268,7 @@ class InventoryController extends Controller
                 'mc.denominacion',
                 'mp.id as presentation_id',
                 'mp.presentacion',
+                'mp.barcode',
                 'mp.contenido_valor',
                 'mp.contenido_unidad',
                 'mp.marca',
@@ -284,7 +285,11 @@ class InventoryController extends Controller
             ->get()
             ->groupBy('catalog_id');
 
-        return view('admin.oncologicos.inventory.ingreso', compact(
+        $view = $request->boolean('modal')
+            ? 'admin.oncologicos.inventory.partials.entry-form'
+            : 'admin.oncologicos.inventory.ingreso';
+
+        return view($view, ['inModal' => $request->boolean('modal')] + compact(
             'laboratory',
             'laboratoryId',
             'warehouse',
@@ -299,6 +304,7 @@ class InventoryController extends Controller
             'laboratory_id' => 'required|exists:laboratories,id',
             'warehouse_id' => 'required|exists:warehouses,id',
             'medicine_presentation_id' => 'required|exists:medicine_presentations,id',
+            'barcode' => 'nullable|string|max:100',
             'category' => 'nullable|in:oncologicos,antibioticos',
             'lote' => 'required|string|max:255',
             'caducidad' => 'required|date',
@@ -315,6 +321,12 @@ class InventoryController extends Controller
             $warehouseId = (int) $request->warehouse_id;
             $this->assertWarehouseBelongsToLaboratory($warehouseId, $laboratoryId);
             $presentationId = (int) $request->medicine_presentation_id;
+
+            $barcode = trim((string) ($validated['barcode'] ?? ''));
+            if ($barcode !== '' && $barcode !== trim((string) DB::table('medicine_presentations')
+                ->where('id', $presentationId)->value('barcode'))) {
+                throw new \InvalidArgumentException('El código de barras no corresponde a la presentación seleccionada.');
+            }
 
             if ($category !== '') {
                 $presentationMatchesCategory = DB::table('medicine_presentations as mp')
@@ -416,13 +428,21 @@ class InventoryController extends Controller
                 'icon' => 'success',
             ]);
 
-            return redirect()->route('admin.oncologicos.inventory.index', [
+            $destination = route('admin.oncologicos.inventory.index', [
                 'laboratory_id' => $laboratoryId,
                 'warehouse_id' => $warehouseId,
                 'category' => $category,
             ]);
+
+            return $request->expectsJson()
+                ? response()->json(['redirect' => $destination, 'message' => $mensaje], 201)
+                : redirect()->to($destination);
         } catch (\Throwable $e) {
             DB::rollBack();
+
+            if ($request->expectsJson()) {
+                return response()->json(['errors' => ['error' => [$e->getMessage()]]], 422);
+            }
 
             return redirect()->back()
                 ->withErrors(['error' => $e->getMessage()])

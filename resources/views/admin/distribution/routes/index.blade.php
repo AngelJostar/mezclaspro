@@ -135,7 +135,7 @@
         </div>
 
         <div class="mt-3 overflow-x-auto border border-slate-200">
-            <table class="min-w-[1180px] table-fixed text-left text-sm text-slate-600">
+            <table class="min-w-[1400px] text-left text-sm text-slate-600">
                 <thead class="border-b border-slate-300 bg-slate-50 text-xs uppercase text-slate-700">
                     <tr>
                         <th data-force-column-filter scope="col" class="w-[8%] px-4 py-3">
@@ -178,6 +178,7 @@
                                     aria-hidden="true">{!! $sortSymbol('hospitals') !!}</span>
                             </a>
                         </th>
+                        <th scope="col" class="px-4 py-3 text-center" data-command-column>Editar hospitales en ruta</th>
                         <th data-force-column-filter scope="col" class="w-[8%] px-4 py-3">
                             <a href="{{ $sortUrl('stops') }}" class="inline-flex w-full items-center gap-2 hover:text-blue-700"
                                 title="Ordenar por n&uacute;mero de paradas" aria-label="Ordenar por n&uacute;mero de paradas">
@@ -264,6 +265,19 @@
                                     {{ $distributionRoute->hospitals->pluck('name')->join(', ') ?: 'Sin hospitales asignados' }}
                                 </p>
                             </td>
+                            <td class="px-4 py-4 text-center">
+                                @if ($distributionRoute->status === \App\Models\DistributionRoute::STATUS_COMPLETED)
+                                    <span class="text-xs font-semibold text-slate-500">Ruta cerrada</span>
+                                @elseif (\App\Http\Controllers\Admin\DistributionRouteHospitalController::canManage())
+                                    <button type="button" data-route-hospitals-open aria-haspopup="dialog"
+                                        data-url="{{ route('admin.distribution.routes.hospitals.edit', $distributionRoute) }}"
+                                        class="price-assignment-open" aria-label="Editar hospitales en ruta {{ $distributionRoute->name }}">
+                                        Editar hospitales en ruta
+                                    </button>
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td class="px-4 py-4 font-semibold text-slate-900">
                                 {{ $distributionRoute->hospitals_count }}
                                 <span class="block text-xs font-normal text-slate-500">paradas</span>
@@ -347,6 +361,7 @@
         @include('admin.distribution.routes._type-modal')
         @include('admin.distribution.routes._create-modal')
         @include('admin.distribution.routes._qr-modal')
+        @include('admin.distribution.routes._hospital-assignment-modal')
     @endpush
 
     @push('js')

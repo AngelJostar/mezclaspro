@@ -15,6 +15,7 @@
         ['name' => 'presentation', 'label' => 'Presentación', 'placeholder' => 'Ej. Bolsa 500 mL'],
         ['name' => 'stability_hours', 'label' => 'Estabilidad reconstituido (horas)', 'placeholder' => 'Indica las horas', 'unit' => 'h', 'min' => '1', 'max' => '8760', 'step' => '1'],
         ['name' => 'manufacturer', 'label' => 'Fabricante', 'placeholder' => 'Escribe el fabricante', 'optional' => true],
+        ['name' => 'barcode', 'label' => 'Código de barras', 'optional' => true, 'maxlength' => 100],
     ];
 @endphp
 <form method="POST" action="{{ route('admin.catalogo-listas.products.store', ['category' => 'insumos']) }}" data-new-diluent-form>
@@ -34,7 +35,7 @@
                                 value="{{ old($field['name'], $field['name'] === 'concentration' ? '0' : '') }}"
                                 placeholder="{{ $field['placeholder'] ?? '' }}"
                                 @required(!($field['optional'] ?? false))
-                                @if(isset($field['unit'])) min="{{ $field['min'] }}" step="{{ $field['step'] }}" @if(isset($field['max'])) max="{{ $field['max'] }}" @endif @else maxlength="255" @endif
+                                @if(isset($field['unit'])) min="{{ $field['min'] }}" step="{{ $field['step'] }}" @if(isset($field['max'])) max="{{ $field['max'] }}" @endif @else maxlength="{{ $field['maxlength'] ?? 255 }}" @endif
                                 aria-describedby="{{ $field['name'] }}-error">
                             @isset($field['unit'])<span>{{ $field['unit'] }}</span>@endisset
                         </div>

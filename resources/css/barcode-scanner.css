@@ -1,0 +1,46 @@
+.barcode-input-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.barcode-input-row input { min-width: 0; flex: 1; }
+.barcode-scan-button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; gap: 7px; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f5f7ff; color: #303a80; font-size: 14px; font-weight: 600; }
+.barcode-scan-button svg { width: 19px; height: 19px; }
+.barcode-scan-button:hover { background: #e8edff; }
+.barcode-scan-button:disabled { opacity: .6; cursor: wait; }
+.barcode-status { margin-top: 6px; font-size: 12px; line-height: 1.5; color: #526582; }
+.barcode-status:empty { display: none; }
+.barcode-status[data-error="true"] { color: #b91c1c; }
+.barcode-camera { width: min(760px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid #d8e2ef; border-radius: 12px; background: #fff; color: #172d52; box-shadow: 0 20px 70px #172d5255; overflow: hidden; }
+.barcode-camera[open] { display: flex; flex-direction: column; }
+.barcode-camera::backdrop { background: rgb(15 23 42 / 65%); }
+html.barcode-scanner-open { overflow: hidden; }
+.barcode-camera [hidden] { display: none !important; }
+.barcode-camera-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; border-bottom: 1px solid #d8e2ef; flex-shrink: 0; }
+.barcode-camera h2 { font-size: 22px; line-height: 1.3; font-weight: 700; }
+.barcode-camera-body { padding: 20px 24px; overflow-y: auto; min-height: 0; }
+.barcode-camera-body > p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; }
+.barcode-camera-body > .barcode-status { margin: 12px 0 0; }
+.barcode-camera-body section > p { margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
+.barcode-source-options { display: flex; gap: 8px; margin-bottom: 20px; }
+.barcode-camera .barcode-source-options button { flex: 1; font-weight: 600; }
+.barcode-camera .barcode-source-options button[aria-pressed="true"] { color: #fff; background: #303a80; border-color: #303a80; }
+.barcode-reader-panel { padding: 20px; border: 1px solid #d8e2ef; border-radius: 10px; background: #f8fafc; }
+.barcode-reader-heading { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.barcode-reader-heading svg { width: 42px; height: 42px; color: #303a80; flex-shrink: 0; }
+.barcode-reader-heading h3 { font-size: 18px; font-weight: 700; }
+.barcode-reader-heading p { font-size: 13px; color: #526582; margin-top: 3px; }
+.barcode-reader-panel label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.barcode-reader-panel input { display: block; width: 100%; min-width: 0; padding: 12px; border: 1px solid #94a3b8; border-radius: 6px; background: #fff; font-size: 18px; color: #172d52; }
+.barcode-reader-panel input:focus { outline: 2px solid #2563eb; outline-offset: 1px; }
+.barcode-reader-panel #barcode-reader-help { margin: 10px 0 0; color: #526582; font-size: 13px; }
+.barcode-camera [data-barcode-apply] { background: #303a80; border-color: #303a80; color: white; font-weight: 600; }
+.barcode-camera [data-barcode-apply]:hover { background: #232c68; }
+.barcode-camera video { display: block; width: 100%; max-height: 48dvh; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; background: #0f172a; }
+.barcode-camera button { padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; font-size: 14px; }
+.barcode-camera button:hover { background: #f1f5f9; }
+.barcode-camera button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.barcode-camera .barcode-camera-close { width: 36px; height: 36px; padding: 0; font-size: 28px; line-height: 1; flex-shrink: 0; }
+.barcode-camera-footer { display: flex; justify-content: flex-end; gap: 12px; padding: 16px 24px; border-top: 1px solid #d8e2ef; flex-shrink: 0; }
+@media (max-width: 600px) {
+    .barcode-camera { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+    .barcode-camera-header, .barcode-camera-body, .barcode-camera-footer { padding: 16px; }
+    .barcode-camera h2 { font-size: 20px; }
+    .barcode-reader-panel { padding: 16px; }
+}
