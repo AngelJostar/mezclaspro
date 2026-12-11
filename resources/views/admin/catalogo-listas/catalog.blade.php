@@ -73,7 +73,8 @@
             @include('admin.catalogo-listas.partials.barcode-modal')
         @endif
         <p id="catalogStatusMessage" class="mt-3 text-sm" role="status" hidden></p>
-        <div class="mt-4 overflow-x-auto rounded-lg border border-gray-200">
+        <div class="mt-4 overflow-x-auto rounded-lg border border-gray-200"
+            data-sticky-x-position="viewport">
             @if ($isConsumablesCatalog)
                 @include('admin.catalogo-listas.partials.consumables-table')
             @elseif ($isSuppliesCatalog)

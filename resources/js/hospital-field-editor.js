@@ -49,6 +49,7 @@ function initializeHospitalFieldEditor() {
             version = data.version;
             find('title').textContent = data.title;
             find('hospital').textContent = data.hospital;
+            const single = data.selection_mode === 'single';
             const legend = document.createElement('legend');
             legend.className = 'sr-only';
             legend.textContent = data.title;
@@ -57,7 +58,8 @@ function initializeHospitalFieldEditor() {
                 const label = document.createElement('label');
                 label.className = 'hospital-field-option';
                 const input = document.createElement('input');
-                input.type = 'checkbox';
+                input.type = single ? 'radio' : 'checkbox';
+                input.name = 'hospital-field-selection';
                 input.value = String(option.id);
                 input.checked = data.selected.map(String).includes(input.value);
                 const text = document.createElement('span');
@@ -67,7 +69,9 @@ function initializeHospitalFieldEditor() {
             });
             find('empty').hidden = data.options.length > 0;
             find('search-wrap').hidden = trigger.dataset.field === 'services' || data.options.length === 0;
-            save.disabled = false;
+            const updateSave = () => { save.disabled = single && !options.querySelector('input:checked'); };
+            options.onchange = updateSave;
+            updateSave();
             options.querySelector('input')?.focus();
         } catch (failure) {
             if (signal.aborted) return;

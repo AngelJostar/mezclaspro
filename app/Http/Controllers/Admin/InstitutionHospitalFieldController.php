@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DistributionRoute;
 use App\Models\Hospital;
 use App\Models\Institucion;
+use App\Models\Oncologicos\Laboratory;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,11 @@ class InstitutionHospitalFieldController extends Controller
         $this->checkHospital($institucion, $hospital);
         $selected = $this->selected($hospital, $field);
         $options = match ($field) {
+            'laboratory' => Laboratory::where(fn ($query) => $query->where('activo', true)->orWhereIn('id', $selected))
+                ->orderBy('nombre')->get(['id', 'nombre', 'estado', 'activo'])
+                ->map(fn ($laboratory) => ['id' => (string) $laboratory->id,
+                    'label' => $laboratory->nombre.($laboratory->estado ? ' · '.$laboratory->estado : '')
+                        .($laboratory->activo ? '' : ' (Inactiva)')]),
             'services' => collect(self::SERVICES)->map(fn ($label, $id) => compact('id', 'label'))->values(),
             'routes' => DistributionRoute::orderBy('name')->get(['id', 'name', 'code'])
                 ->map(fn ($route) => ['id' => (string) $route->id, 'label' => $route->name.' · '.$route->code]),
@@ -34,11 +40,13 @@ class InstitutionHospitalFieldController extends Controller
         return response()->json([
             'hospital' => $hospital->name,
             'title' => match ($field) {
+                'laboratory' => 'Editar central de mezclas',
                 'services' => 'Editar mezclas habilitadas',
                 'routes' => 'Editar ruta asignada',
                 'sellers' => 'Editar vendedor asignado',
             },
             'options' => $options, 'selected' => $selected,
+            'selection_mode' => $field === 'laboratory' ? 'single' : 'multiple',
             'version' => $this->version($selected),
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -48,10 +56,15 @@ class InstitutionHospitalFieldController extends Controller
         $this->checkHospital($institucion, $hospital);
         $data = $request->validate([
             'version' => ['required', 'string', 'size:64'],
-            'values' => ['present', 'array', 'max:100'],
+            'values' => $field === 'laboratory' ? ['required', 'array', 'size:1'] : ['present', 'array', 'max:100'],
             'values.*' => $field === 'services'
                 ? ['string', 'distinct', Rule::in(array_keys(self::SERVICES))]
-                : ['integer', 'distinct', 'min:1', Rule::exists($field === 'routes' ? 'distribution_routes' : 'users', 'id')],
+                : ['integer', 'distinct', 'min:1', Rule::exists(match ($field) {
+                    'routes' => 'distribution_routes', 'laboratory' => 'laboratories', default => 'users',
+                }, 'id')],
+        ], [
+            'values.required' => 'Selecciona una central de mezclas.',
+            'values.size' => 'Selecciona una sola central de mezclas.',
         ]);
 
         DB::transaction(function () use ($hospital, $field, $data) {
@@ -60,7 +73,14 @@ class InstitutionHospitalFieldController extends Controller
             abort_unless(hash_equals($this->version($current), $data['version']), 409,
                 'Este dato cambió mientras lo editabas. Cierra y vuelve a abrir la ventana para cargarlo.');
 
-            if ($field === 'services') {
+            if ($field === 'laboratory') {
+                $laboratoryId = (int) array_values($data['values'])[0];
+                if (! in_array((string) $laboratoryId, $current, true)
+                    && ! Laboratory::whereKey($laboratoryId)->where('activo', true)->exists()) {
+                    throw ValidationException::withMessages(['values' => 'Selecciona una central de mezclas activa.']);
+                }
+                $hospital->update(['laboratory_id' => $laboratoryId]);
+            } elseif ($field === 'services') {
                 foreach (array_keys(self::SERVICES) as $service) {
                     $hospital->setAttribute('service_'.$service, in_array($service, $data['values'], true));
                 }
@@ -101,6 +121,7 @@ class InstitutionHospitalFieldController extends Controller
     private function selected(Hospital $hospital, string $field): array
     {
         return match ($field) {
+            'laboratory' => $hospital->laboratory_id ? [(string) $hospital->laboratory_id] : [],
             'services' => array_values(array_filter(array_keys(self::SERVICES), fn ($service) => $hospital->offersService($service))),
             'routes' => $hospital->distributionRoutes()->pluck('distribution_routes.id')->map(fn ($id) => (string) $id)->all(),
             'sellers' => $hospital->salespeople()->pluck('users.id')->map(fn ($id) => (string) $id)->all(),

@@ -191,6 +191,11 @@ class HospitalController extends Controller
             $accessUser->assignRole($institutionRole);
         });
 
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Hospital creado correctamente.',
+                'redirect' => route('admin.instituciones.hospitals', $institucion)]);
+        }
+
         session()->flash('swal', [
             'title' => 'Hospital creado',
             'text' => 'El hospital se creo correctamente.',

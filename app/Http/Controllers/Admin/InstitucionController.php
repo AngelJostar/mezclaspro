@@ -391,6 +391,7 @@ class InstitucionController extends Controller
         $hospitals = $institucion->hospitals()
             ->with([
                 'instituciones',
+                'laboratory:id,nombre,activo',
                 'distributionRoutes' => fn ($query) => $query->orderBy('name'),
                 'salespeople' => fn ($query) => $query->orderBy('name'),
                 'users' => fn ($query) => $query

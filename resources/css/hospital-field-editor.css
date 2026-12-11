@@ -16,6 +16,7 @@
 .hospital-field-dialog fieldset { display: flex; flex-direction: column; gap: 8px; }
 .hospital-field-option { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #dbe1ee; border-radius: 8px; cursor: pointer; font-size: 14px; }
 .hospital-field-dialog .hospital-field-option input[type="checkbox"] { flex-shrink: 0; width: 16px; height: 16px; min-height: 16px; padding: 0; accent-color: #3d397d; border-radius: 3px; }
+.hospital-field-dialog .hospital-field-option input[type="radio"] { flex-shrink: 0; width: 16px; height: 16px; min-height: 16px; padding: 0; accent-color: #3d397d; border-radius: 50%; }
 .hospital-field-option:has(input:checked) { background: #f3f2ff; border-color: #a5a2d6; }
 .hospital-field-dialog [data-hospital-field-error] { color: #b91c1c; margin-bottom: 12px; }
 .hospital-field-dialog footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 16px 24px; border-top: 1px solid #dbe1ee; }

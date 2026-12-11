@@ -12,6 +12,7 @@ import './personnel-table-icons';
 import './hospital-editor';
 import './hospital-field-editor';
 import './hospital-address';
+import './hospital-general-editor';
 import './institution-field-editor';
 import './enabled-services';
 import './purchase-order';

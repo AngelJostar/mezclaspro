@@ -39,6 +39,7 @@
                 Servicios de la institución
             </button>
             <a href="{{ route('admin.instituciones.hospitals.create', $institucion) }}"
+                data-hospital-general-open data-title="Alta de nuevo hospital" aria-haspopup="dialog"
                 class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-azul-prodifem px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900 focus:outline-none focus:ring-4 focus:ring-blue-200">
                 <span class="text-base leading-none" aria-hidden="true">+</span>
                 Crear hospital
@@ -116,7 +117,7 @@
                 </form>
             </div>
 
-            <div class="overflow-x-auto" data-hospital-field-table-scroll>
+            <div class="overflow-x-auto" data-hospital-field-table-scroll data-sticky-x-position="viewport">
                 <table class="w-full min-w-[1280px] text-left text-xs text-gray-600">
                     <thead class="bg-gray-50 text-[11px] uppercase text-gray-700">
                         <tr>
@@ -126,6 +127,8 @@
                             <th class="px-4 py-3 font-semibold">Clave</th>
                             <th class="px-4 py-3 font-semibold">Tipo de unidad</th>
                             <th class="px-4 py-3 font-semibold">Dirección completa</th>
+                            <th class="px-4 py-3 font-semibold">Central de mezclas</th>
+                            <th class="px-2 py-3" data-command-column><span class="sr-only">Editar central de mezclas</span></th>
                             <th class="px-4 py-3 font-semibold">Mezclas habilitadas</th>
                             <th class="px-2 py-3" data-command-column><span class="sr-only">Editar mezclas habilitadas</span></th>
                             <th class="px-4 py-3 font-semibold" data-force-column-filter>Servicios habilitados</th>
@@ -136,6 +139,7 @@
                             <th class="px-2 py-3" data-command-column><span class="sr-only">Editar vendedor asignado</span></th>
                             <th class="px-4 py-3 text-center font-semibold">Bloqueo</th>
                             <th class="px-4 py-3 text-center font-semibold">Editar</th>
+                            <th class="px-4 py-3 text-center font-semibold" data-command-column>Editar información general</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 bg-white">
@@ -204,6 +208,19 @@
                                             data-url="{{ route('admin.instituciones.hospitals.address.edit', [$institucion, $hospital]) }}"
                                             aria-label="Editar dirección de {{ $hospital->name }}" aria-haspopup="dialog" title="Editar dirección">✎</button>
                                     </div>
+                                </td>
+                                <td class="min-w-[180px] px-4 py-3" data-column-filter-value="{{ $hospital->laboratory?->nombre ?: 'Sin central asignada' }}">
+                                    @if ($hospital->laboratory)
+                                        <span class="font-medium text-gray-900">{{ $hospital->laboratory->nombre }}</span>
+                                        @unless ($hospital->laboratory->activo)
+                                            <span class="block text-gray-500">Inactiva</span>
+                                        @endunless
+                                    @else
+                                        <span class="text-gray-400">Sin central asignada</span>
+                                    @endif
+                                </td>
+                                <td class="px-2 py-3 text-center">
+                                    <x-hospital-field-edit :institution="$institucion" :hospital="$hospital" field="laboratory" label="central de mezclas" />
                                 </td>
                                 <td class="px-4 py-3">
                                     <div class="flex w-max flex-nowrap items-center gap-1 whitespace-nowrap">
@@ -307,10 +324,18 @@
                                         @endif
                                     @endcan
                                 </td>
+                                <td class="px-4 py-3 text-center">
+                                    <a href="{{ route('admin.instituciones.hospitals.general.edit', [$institucion, $hospital]) }}"
+                                        data-hospital-general-open data-title="Editar información general del hospital"
+                                        class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-800 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" aria-haspopup="dialog"
+                                        title="Editar información general de {{ $hospital->name }}" aria-label="Editar información general de {{ $hospital->name }}">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5M4 15 16 3a3.5 3.5 0 0 1 5 5L9 20l-6 1 1-6Z" /></svg>
+                                    </a>
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="16" class="px-4 py-10 text-center text-sm text-gray-500">
+                                <td colspan="19" class="px-4 py-10 text-center text-sm text-gray-500">
                                     No hay hospitales relacionados con estos filtros.
                                 </td>
                             </tr>
@@ -329,6 +354,7 @@
 
     @include('admin.instituciones.partials.hospital-map')
     @include('admin.instituciones.partials.hospital-field-dialog')
+    @include('admin.instituciones.partials.hospital-general-dialog')
     @include('admin.hospitals.partials.address-dialog')
     @include('admin.instituciones.partials.enabled-services-dialog')
 

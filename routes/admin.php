@@ -974,18 +974,23 @@ Route::get('instituciones/{institucion}/hospitals/exportar', [InstitucionControl
     ->middleware(['role_or_permission:Super Admin|menu.instituciones.hospitals']);
 
 Route::get('instituciones/{institucion}/hospitals/{hospital}/fields/{field}', [\App\Http\Controllers\Admin\InstitutionHospitalFieldController::class, 'edit'])
-    ->whereIn('field', ['services', 'routes', 'sellers'])
+    ->whereIn('field', ['services', 'routes', 'sellers', 'laboratory'])
     ->name('instituciones.hospitals.fields.edit')
     ->middleware(['role_or_permission:Super Admin|menu.instituciones.hospitals']);
 
 Route::patch('instituciones/{institucion}/hospitals/{hospital}/fields/{field}', [\App\Http\Controllers\Admin\InstitutionHospitalFieldController::class, 'update'])
-    ->whereIn('field', ['services', 'routes', 'sellers'])
+    ->whereIn('field', ['services', 'routes', 'sellers', 'laboratory'])
     ->name('instituciones.hospitals.fields.update')
     ->middleware(['role_or_permission:Super Admin|menu.instituciones.hospitals']);
 
 Route::get('instituciones/{institucion}/hospitals/create', [HospitalController::class, 'createForInstitution'])
     ->name('instituciones.hospitals.create')
     ->middleware(['role_or_permission:Super Admin|menu.instituciones.hospitals']);
+
+Route::get('instituciones/{institucion}/hospitals/{hospital}/informacion-general', [\App\Http\Controllers\Admin\HospitalGeneralController::class, 'edit'])
+    ->name('instituciones.hospitals.general.edit')->middleware('role_or_permission:Super Admin|menu.instituciones.hospitals');
+Route::put('instituciones/{institucion}/hospitals/{hospital}/informacion-general', [\App\Http\Controllers\Admin\HospitalGeneralController::class, 'update'])
+    ->name('instituciones.hospitals.general.update')->middleware('role_or_permission:Super Admin|menu.instituciones.hospitals');
 
 Route::get('instituciones/{institucion}/hospitals/{hospital}/address', [\App\Http\Controllers\Admin\HospitalAddressController::class, 'edit'])
     ->name('instituciones.hospitals.address.edit')

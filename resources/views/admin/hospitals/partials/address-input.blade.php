@@ -3,7 +3,7 @@
     $addressValues = \App\Support\HospitalAddress::values($addressHospital);
 @endphp
 <div data-hospital-address-input data-auto-open="{{ ($openAddressOnLoad ?? false) ? 'true' : 'false' }}"
-    data-required="{{ ($openAddressOnLoad ?? false) ? 'true' : 'false' }}">
+    data-required="{{ ($addressRequired ?? $openAddressOnLoad ?? false) ? 'true' : 'false' }}">
     @foreach ($addressValues as $addressField => $addressValue)
         <input type="hidden" name="{{ $addressField }}" value="{{ old($addressField, $addressField === 'country' ? ($addressValue ?: 'México') : $addressValue) }}" data-address-value="{{ $addressField }}">
     @endforeach

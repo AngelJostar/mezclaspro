@@ -8,7 +8,7 @@ Illuminate\Support\Facades\DB::purge('sqlite');
 $fixture = Tests\Fixtures\InstitutionHospitalFields::seed();
 $controller = app(App\Http\Controllers\Admin\InstitutionHospitalFieldController::class);
 $editors = [];
-foreach (['services', 'routes', 'sellers'] as $field) {
+foreach (['services', 'routes', 'sellers', 'laboratory'] as $field) {
     $editors[$field] = $controller->edit($fixture['institution'], $fixture['hospital'], $field)->getData(true);
 }
 echo json_encode([

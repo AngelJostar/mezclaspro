@@ -113,7 +113,7 @@ class InstitutionHospitalFieldsTest extends TestCase
         $this->getJson($url)->assertNotFound();
         $this->patchJson($url, ['values' => []])->assertNotFound();
         $this->actingAs($this->fixture['client']);
-        foreach (['services', 'routes', 'sellers'] as $field) {
+        foreach (['services', 'routes', 'sellers', 'laboratory'] as $field) {
             $this->getJson($this->url($field))->assertForbidden();
             $this->patchJson($this->url($field), ['values' => []])->assertForbidden();
         }
@@ -124,8 +124,33 @@ class InstitutionHospitalFieldsTest extends TestCase
         $view = app(InstitucionController::class)->hospitales(Request::create('/'), $this->fixture['institution']);
         $html = $view->render();
         $this->assertStringContainsString('>Mezclas habilitadas</th>', $html);
-        $this->assertSame(3, substr_count($html, 'data-hospital-field-edit'));
+        $this->assertSame(4, substr_count($html, 'data-hospital-field-edit'));
+        $this->assertStringContainsString('>Central de mezclas</th>', $html);
+        $this->assertStringContainsString('Central actual', $html);
         $this->assertStringContainsString('data-hospital-field-dialog', $html);
         $this->assertStringContainsString('Guardar cambios', $html);
+    }
+
+    public function test_central_is_single_active_selection_and_does_not_change_other_hospital_fields(): void
+    {
+        ['hospital' => $hospital, 'laboratory' => $old, 'nextLaboratory' => $next, 'inactiveLaboratory' => $inactive] = $this->fixture;
+        $this->getJson($this->url('laboratory'))->assertOk()->assertJsonPath('selection_mode', 'single')
+            ->assertJsonPath('selected', [(string) $old->id])->assertJsonCount(2, 'options');
+        $before = $hospital->fresh()->getAttributes();
+        $version = $this->getJson($this->url('laboratory'))->json('version');
+        foreach ([[], [$old->id, $next->id], [$inactive->id], [999999]] as $ids) {
+            $this->save('laboratory', $ids)->assertUnprocessable();
+        }
+        $this->save('laboratory', [$next->id], ['name' => 'Unwanted'])->assertOk();
+        $after = $hospital->fresh()->getAttributes();
+        unset($before['updated_at'], $after['updated_at']);
+        $before['laboratory_id'] = $next->id;
+        $this->assertSame($before, $after);
+        $this->assertCount(1, $hospital->distributionRoutes()->get());
+        $this->assertCount(1, $hospital->salespeople()->get());
+        $this->patchJson($this->url('laboratory'), ['values' => [$old->id], 'version' => $version])->assertConflict();
+        $hospital->update(['laboratory_id' => null]);
+        $this->getJson($this->url('laboratory'))->assertJsonPath('selected', []);
+        $this->save('laboratory', [$old->id])->assertOk();
     }
 }

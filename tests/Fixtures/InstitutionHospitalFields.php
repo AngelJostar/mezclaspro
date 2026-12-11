@@ -5,6 +5,7 @@ namespace Tests\Fixtures;
 use App\Models\DistributionRoute;
 use App\Models\Hospital;
 use App\Models\Institucion;
+use App\Models\Oncologicos\Laboratory;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -27,14 +28,22 @@ class InstitutionHospitalFields
             (require database_path('migrations/'.$migration))->up();
         }
         Schema::table('hospitals', function (Blueprint $table) {
+            $table->unsignedBigInteger('laboratory_id')->nullable();
             $table->unsignedBigInteger('onco_medicine_list_id')->nullable();
             $table->unsignedBigInteger('nutri_medicine_list_id')->nullable();
             $table->boolean('access_is_active')->default(true);
         });
+        Schema::create('laboratories', function (Blueprint $table) {
+            $table->id(); $table->string('nombre'); $table->string('estado')->nullable();
+            $table->boolean('activo')->default(true); $table->timestamps();
+        });
+        $laboratory = Laboratory::create(['nombre' => 'Central actual', 'estado' => 'CDMX', 'activo' => true]);
+        $nextLaboratory = Laboratory::create(['nombre' => 'Central nueva', 'estado' => 'México', 'activo' => true]);
+        $inactiveLaboratory = Laboratory::create(['nombre' => 'Central inactiva', 'activo' => false]);
         Role::create(['name' => 'Vendedor', 'guard_name' => 'web']);
         $institution = Institucion::create(['nombre' => 'Institución de prueba']);
         $hospital = HospitalCredentialList::hospital('Hospital de prueba');
-        $hospital->update(['onco_medicine_list_id' => 14, 'nutri_medicine_list_id' => 25]);
+        $hospital->update(['onco_medicine_list_id' => 14, 'nutri_medicine_list_id' => 25, 'laboratory_id' => $laboratory->id]);
         $otherHospital = HospitalCredentialList::hospital('Otro hospital');
         $institution->hospitals()->attach($hospital);
         $route = DistributionRoute::create([
@@ -53,6 +62,6 @@ class InstitutionHospitalFields
         $client->assignRole('Institucion');
         $hospital->salespeople()->attach($seller);
 
-        return compact('manager', 'institution', 'hospital', 'otherHospital', 'route', 'nextRoute', 'seller', 'nextSeller', 'client');
+        return compact('manager', 'institution', 'hospital', 'otherHospital', 'route', 'nextRoute', 'seller', 'nextSeller', 'client', 'laboratory', 'nextLaboratory', 'inactiveLaboratory');
     }
 }

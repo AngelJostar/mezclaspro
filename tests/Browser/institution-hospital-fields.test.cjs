@@ -27,7 +27,7 @@ async function pageFixture(width) {
     page.on('pageerror', error => state.errors.push(error.message));
     await page.route('**/*', async route => {
         const request = route.request();
-        const match = new URL(request.url()).pathname.match(/\/fields\/(services|routes|sellers)$/);
+        const match = new URL(request.url()).pathname.match(/\/fields\/(services|routes|sellers|laboratory)$/);
         if (match) {
             const field = match[1];
             if (request.method() === 'PATCH') {
@@ -56,7 +56,7 @@ test('each pencil opens its own editor; close discards drafts and save sends onl
                 const index = headers.findIndex(text => text.includes(name));
                 assert.equal(headers[index + 1].trim(), edit);
             }
-            assert.equal(await page.locator('[data-hospital-field-edit]').count(), 3);
+            assert.equal(await page.locator('[data-hospital-field-edit]').count(), 4);
             const dialog = page.getByRole('dialog');
             for (const field of ['services', 'routes', 'sellers']) {
                 const button = page.locator(`[data-hospital-field-edit][data-field="${field}"]`);
@@ -116,6 +116,23 @@ test('loading failures can retry; validation errors keep the modal and choices f
         assert.equal(await dialog.getByLabel('Vendedor nuevo', { exact: true }).isChecked(), true);
         assert.equal(await dialog.getByRole('button', { name: 'Guardar cambios' }).isEnabled(), true);
         assert.equal(state.patches.length, 1);
+        assert.deepEqual(state.errors, []);
+    } finally { await page.close(); }
+});
+
+test('central pencil allows a single selection and saves the chosen central', async () => {
+    const { page, state } = await pageFixture(1366);
+    try {
+        await page.locator('[data-hospital-field-edit][data-field="laboratory"]').click();
+        const dialog = page.locator('[data-hospital-field-dialog]');
+        await dialog.getByRole('radio', { name: 'Central nueva · México', exact: true }).check();
+        assert.equal(await dialog.locator('input:checked').count(), 1);
+        assert.equal(await dialog.getByRole('checkbox').count(), 0);
+        const selected = await dialog.locator('input:checked').inputValue();
+        await Promise.all([page.waitForEvent('load'), dialog.getByRole('button', { name: 'Guardar cambios' }).click()]);
+        assert.equal(state.patches.length, 1);
+        assert.equal(state.patches[0].field, 'laboratory');
+        assert.deepEqual(state.patches[0].values, [selected]);
         assert.deepEqual(state.errors, []);
     } finally { await page.close(); }
 });
