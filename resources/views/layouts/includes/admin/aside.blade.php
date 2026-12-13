@@ -1,6 +1,7 @@
 @php
     $sidebarUser = auth()->user();
     $hasFullNavigation = \App\Support\AdminMenuAccess::hasFullNavigation($sidebarUser);
+    $managedMenuAccess = app(\App\Services\MenuAccess::class)->managed($sidebarUser);
     $menuAllows = fn (string $permission, bool $legacyAccess = true) =>
         \App\Support\AdminMenuAccess::allows($sidebarUser, $permission, $legacyAccess);
     $isRequestsSection = request()->routeIs('admin.solicitudes.*', 'admin.nutricionales.solicitudes.*', 'admin.oncologicos.solicitudes.*', 'admin.antibioticos.solicitudes.*', 'admin.oncologicos.mezclas.*');
@@ -33,8 +34,8 @@
     <div class="h-full px-3 pb-4 overflow-y-auto bg-white dark:bg-gray-800">
         <ul class="space-y-2 font-medium">
 
-            @unless (!$hasFullNavigation && auth()->user()?->hasRole('Capacitacion') && !$sidebarUser->isSalesperson())
-            @unless (!$hasFullNavigation && auth()->user()?->hasRole('Administracion y facturacion'))
+            @unless (!$managedMenuAccess && !$hasFullNavigation && auth()->user()?->hasRole('Capacitacion') && !$sidebarUser->isSalesperson())
+            @unless (!$managedMenuAccess && !$hasFullNavigation && auth()->user()?->hasRole('Administracion y facturacion'))
 
             @if ($menuAllows('menu.solicitudes', $sidebarUser?->can('nutricionales_solicitudes_index') || $sidebarUser?->can('oncologicos_solicitudes_index')))
                 <li class="rounded-lg border border-blue-200 bg-blue-50 p-1 dark:border-blue-700 dark:bg-blue-900/20">
@@ -56,7 +57,7 @@
                             @endunless
                     </button>
                     <ul id="solicitudes-submenu" x-cloak x-show="openMenu === 'solicitudes'" class="space-y-1 pt-1">
-                        @unless ($sidebarUser->hasSalesOnlyAccess())
+                        @if ($menuAllows('menu.solicitudes.preparacion', !$sidebarUser->hasSalesOnlyAccess()))
                         <li>
                             <a href="{{ route('admin.solicitudes.index') }}" @click="open = false"
                                 @if ($isPreparationSection) aria-current="page" @endif
@@ -64,8 +65,8 @@
                                 Preparacion
                             </a>
                         </li>
-                        @endunless
-                        @if ($sidebarUser->canUseQuotationRequests())
+                        @endif
+                        @if ($menuAllows('menu.solicitudes.cotizacion', $sidebarUser->canUseQuotationRequests()))
                         <li>
                             <a href="{{ route('admin.solicitudes.cotizacion.index') }}" @click="open = false"
                                 @if ($isQuotationSection) aria-current="page" @endif
@@ -190,18 +191,22 @@
                     </button>
 
                     <ul id="distribution-submenu" x-cloak x-show="openMenu === 'distribution'" class="mt-1 space-y-1">
+                        @if ($menuAllows('menu.distribucion.routes'))
                         <li>
                             <a href="{{ route('admin.distribution.routes.index') }}" x-on:click="open = false"
                                 class="flex items-center rounded-lg p-2 text-sm leading-4 text-gray-900 hover:bg-white/80 dark:text-white dark:hover:bg-gray-700 {{ request()->routeIs('admin.distribution.routes.*') ? 'bg-white/90 text-cyan-800 shadow-sm' : '' }}">
                                 <span>Catálogo de Rutas</span>
                             </a>
                         </li>
+                        @endif
+                        @if ($menuAllows('menu.distribucion.deliveries'))
                         <li>
                             <a href="{{ route('admin.distribution.deliveries.index') }}" x-on:click="open = false"
                                 class="flex items-center rounded-lg p-2 text-sm leading-4 text-gray-900 hover:bg-white/80 dark:text-white dark:hover:bg-gray-700 {{ request()->routeIs('admin.distribution.deliveries.*') ? 'bg-white/90 text-cyan-800 shadow-sm' : '' }}">
                                 <span>Programación de Entregas</span>
                             </a>
                         </li>
+                        @endif
                     </ul>
                 </li>
             @endif
@@ -330,14 +335,14 @@
             @endif
 
             @unless (!$hasFullNavigation && auth()->user()?->hasRole('Capacitacion'))
-            <!-- Roles y Permisos -->
+            <!-- Usuarios y Permisos -->
             @if ($menuAllows('menu.users', $sidebarUser?->can('roles') || $sidebarUser?->can('permisos')))
                 <li
                     class="rounded-lg border border-fuchsia-200 bg-fuchsia-50 p-1 dark:border-fuchsia-700 dark:bg-fuchsia-900/20">
                     <button type="button" @click="openMenu === 'usuarios_permisos' ? openMenu = null : openMenu = 'usuarios_permisos'"
                         :aria-expanded="(openMenu === 'usuarios_permisos').toString()" aria-controls="usuarios-permisos-submenu"
                         class="flex w-full items-center p-2 text-gray-900 rounded-lg dark:text-white hover:bg-fuchsia-100 dark:hover:bg-fuchsia-800/50 {{ request()->routeIs('admin.roles.*') || request()->routeIs('admin.permissions.*') ? 'bg-fuchsia-100' : '' }}">
-                        <span class="min-w-0 flex-1 text-left font-bold">Roles y Permisos</span>
+                        <span class="min-w-0 flex-1 text-left font-bold">Usuarios y Permisos</span>
                         <i data-request-navigation-icon="chevron-down" class="ms-1 h-3 w-3 shrink-0 transition-transform"
                             :class="openMenu === 'usuarios_permisos' ? 'rotate-180' : ''" aria-hidden="true"></i>
                     </button>
@@ -348,7 +353,7 @@
                                 <a href="{{ route('admin.roles.index') }}"
                                     x-on:click="open = false"
                                     class="flex items-center p-2 text-gray-900 rounded-lg dark:text-white hover:bg-gray-100 dark:hover:bg-gray-700 group {{ request()->routeIs('admin.roles.*') ? 'bg-gray-100' : '' }}">
-                                    <span>Roles</span>
+                                    <span>Usuarios</span>
                                 </a>
                             </li>
                         @endif
@@ -380,7 +385,7 @@
                 </li>
             @endhasanyrole
 
-            @if ($sidebarUser && !$sidebarUser->hasRole('Super Admin'))
+            @if ($sidebarUser && !$sidebarUser->hasRole('Super Admin') && (!$managedMenuAccess || $menuAllows('menu.agents')))
                 <li class="rounded-lg border border-sky-200 bg-sky-50 p-1">
                     <a href="{{ route('admin.agents.index') }}" x-on:click="open = false" aria-label="Centro de agentes"
                         class="flex w-full items-center rounded-lg p-2 text-xs font-bold leading-4 text-gray-900 hover:bg-sky-100 {{ request()->routeIs('admin.agents.*') ? 'bg-sky-100' : '' }}">

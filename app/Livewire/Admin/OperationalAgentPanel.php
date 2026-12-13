@@ -7,6 +7,7 @@ use App\Services\Agents\{AgentAccess, AutomaticConciliation, OperationalAgents, 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Reactive;
 use Livewire\Component;
 
 class OperationalAgentPanel extends Component
@@ -15,6 +16,7 @@ class OperationalAgentPanel extends Component
     #[Locked] public ?int $reportId = null;
     #[Locked] public string $status = '';
     #[Locked] public bool $manageAccess = false;
+    #[Reactive] public bool $isFavorite = false;
     #[Locked] public string $editingSection = 'information';
     public array $settings = [];
     public array $patient = [];

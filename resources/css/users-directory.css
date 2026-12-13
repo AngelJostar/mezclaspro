@@ -1,0 +1,35 @@
+.users-directory{color:#20345a;background:#fff;border:1px solid #e0e7f2;border-radius:12px;padding:22px;margin-bottom:18px;min-width:0}
+.users-directory-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+.users-directory h1{font-size:25px;font-weight:650;line-height:1.4;margin:0}
+.users-directory-header p{font-size:13px;color:#647898;margin:6px 0 0}
+.users-directory .users-directory-eyebrow{font-size:11px;letter-spacing:.05em;font-weight:600;color:#536397;margin:0 0 6px}
+.users-directory-primary,.users-directory-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;border:1px solid #c9d5ed;border-radius:6px;background:#fff;color:#34487e;font-size:12px;line-height:1.5;padding:8px 12px;text-decoration:none;cursor:pointer}
+.users-directory-primary{background:#39357d;color:#fff;border-color:#39357d;font-weight:600}
+.users-directory-header>.users-directory-primary{border-radius:20px;padding:10px 18px}
+.users-directory-button:hover{background:#f1f5ff}.users-directory-primary:hover{background:#2c2865}
+.users-directory-filters{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.users-directory-filters label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:500;flex:1;min-width:200px}
+.users-directory-filters label:first-child{flex:2}
+.users-directory-filters input,.users-directory-filters select{width:100%;border:1px solid #cbd6ea;background:white;border-radius:6px;padding:9px 12px;font-size:13px;color:#253757;line-height:1.5}
+.users-directory-filters button,.users-directory-filters>a{padding:10px 16px}
+.users-directory-summary{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:#607496;margin:12px 0}
+.users-directory-scroll{border:1px solid #dbe3f0;border-radius:8px;overflow:auto;max-height:66vh;scrollbar-width:thin;scrollbar-color:#a6b3ca #f5f7fc}
+.users-directory-table{width:100%;min-width:1180px;border-collapse:separate;border-spacing:0;font-size:12px;text-align:left;line-height:1.5}
+.users-directory-table th,.users-directory-table td{padding:13px 12px;border-bottom:1px solid #e0e7f2;vertical-align:middle}
+.users-directory-table th{background:#f8fbff;color:#50688e;font-weight:600;border-right:1px solid #dbe3f0}
+.users-directory-table thead{position:sticky;top:0;z-index:2}
+.users-directory-table th[colspan]{text-align:center;padding:15px}
+.users-directory-table td.is-software{background:#f7f9ff}.users-directory-table th.is-software{background:#ebf0ff;color:#3e5193}
+.users-directory-table td.is-training{background:#f4fcfb}.users-directory-table th.is-training{background:#e6faf7;color:#087f7e}
+.users-directory-table .training-user-access-cell{min-width:185px;max-width:245px;border-right:1px solid #e0e7f2}
+.users-directory-table td:first-child{min-width:210px}.users-directory-table td:nth-last-child(2){min-width:200px;max-width:270px}
+.users-directory-table tbody tr:last-child td{border-bottom:0}
+.users-directory-person{display:flex;align-items:center;gap:10px}.users-directory-person strong{font-weight:600}.users-directory-person small{display:block;font-size:10px;color:#7484a0;margin-top:4px}
+.users-directory-avatar{width:32px;height:32px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#e2f8f2;color:#158377;font-size:11px}
+.users-directory-muted{font-size:11px;color:#73809d}.users-directory-footer{padding-top:14px;font-size:12px}
+.users-directory-positions summary{font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px}.users-directory-positions summary:before{content:'＋'}.users-directory-positions[open] summary:before{content:'−'}.users-directory-positions summary span{background:#f1f4fa;border-radius:4px;padding:2px 7px;font-size:11px;color:#657695}.users-directory-positions .users-directory-header{margin:14px 0}.users-directory-positions table{min-width:550px}
+.users-directory-empty{text-align:center;padding:44px!important;color:#7483a0}.users-directory [hidden]{display:none!important}
+.users-directory :focus-visible{outline:2px solid #5355ae;outline-offset:2px}
+.users-directory-table [data-table-column-trigger]{width:23px;height:23px;min-width:23px;padding:0;flex-shrink:0}
+#users-column-filter-summary{display:inline-block;margin-left:10px;color:#39357d}
+@media(max-width:720px){.users-directory{padding:14px}.users-directory-header{align-items:flex-start;flex-wrap:wrap}.users-directory h1{font-size:22px}.users-directory-summary{flex-direction:column;gap:4px}.users-directory-filters label{min-width:100%;flex:1}.users-directory-scroll{max-height:60vh}}

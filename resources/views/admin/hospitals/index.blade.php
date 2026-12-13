@@ -80,6 +80,7 @@
                         <th scope="col" class="px-6 py-3" data-command-column>Usuario y contrase&ntilde;a</th>
                     @endif
                     <th scope="col" class="px-6 py-3 text-center">Editar</th>
+                    <th scope="col" class="px-6 py-3 text-center">Eliminar</th>
                 </tr>
             </thead>
             <tbody>
@@ -140,15 +141,24 @@
                             </td>
                         @endif
                         <td class="px-6 py-4 text-center whitespace-nowrap">
-                            <x-table-action-link href="{{ route('admin.hospitals.edit', $hospital) }}" icon="fa-solid fa-pen">
+                            <x-table-action-link href="{{ route('admin.hospitals.edit', $hospital) }}" icon="fa-solid fa-pen"
+                                data-hospital-general-open data-title="Editar hospital" aria-haspopup="dialog">
                                 Editar
                             </x-table-action-link>
+                        </td>
+                        <td class="px-6 py-4 text-center whitespace-nowrap">
+                            <button type="button" class="hospital-delete-trigger" data-hospital-delete-open
+                                data-hospital-name="{{ $hospital->name }}" data-url="{{ route('admin.hospitals.destroy', $hospital) }}"
+                                aria-haspopup="dialog" aria-controls="hospital-delete-dialog">Eliminar</button>
                         </td>
                     </tr>
                 @endforeach
             </tbody>
         </table>
     </div>
+
+    @include('admin.instituciones.partials.hospital-general-dialog')
+    @include('admin.hospitals.partials.delete-dialog')
 
     <dialog id="change-institution-dialog" aria-labelledby="change-institution-title">
         <div class="mb-4 flex items-start justify-between gap-4">
@@ -255,7 +265,7 @@
 
     @push('js')
         @php
-            $hospitalActionColumns = $canViewHospitalCredentials ? [3, 6, 7] : [3, 6];
+            $hospitalActionColumns = $canViewHospitalCredentials ? [3, 6, 7, 8] : [3, 6, 7];
         @endphp
         <script>
             document.addEventListener('DOMContentLoaded', function() {

@@ -5,6 +5,7 @@
     'displayValue' => null,
     'emptyLabel' => null,
     'emptyHint' => null,
+    'editable' => true,
 ])
 
 @php
@@ -64,6 +65,7 @@
             {{ filled($currentValue) ? $currentValue : $configuration['empty'] }}
         </span>
 
+        @if ($editable)
         <button type="button" data-inline-start
             class="inline-flex {{ $iconSize }} shrink-0 items-center justify-center rounded-md border border-blue-200 bg-white text-blue-800 shadow-sm transition hover:border-blue-400 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-300"
             title="{!! $configuration['edit'] !!}" aria-label="{!! $configuration['edit'] !!}">
@@ -74,8 +76,10 @@
                 <path d="m15 5 4 4" />
             </svg>
         </button>
+        @endif
     </div>
 
+    @if ($editable)
     <div class="min-w-0" data-inline-editor hidden>
         <div class="flex min-w-0 items-center gap-1.5">
             <input type="text" name="{{ $field }}" value="{{ $currentValue }}"
@@ -112,4 +116,5 @@
         <p class="mt-1 text-[11px] font-medium text-red-600" data-inline-error role="alert" aria-live="polite"
             hidden></p>
     </div>
+    @endif
 </form>

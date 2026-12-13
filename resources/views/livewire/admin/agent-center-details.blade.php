@@ -12,6 +12,9 @@
 <div class="agent-results-panel">
 <details class="agent-run-history" open>
     <summary>Seguimiento <span class="agent-count">{{ $agent->runs()->count() }} ejecuciones</span></summary>
+    @if (\App\Livewire\Admin\AgentPurchaseFollowUp::supports($agent))
+        <livewire:admin.agent-purchase-follow-up :agent-id="$agent->id" :key="'agent-purchases-'.$agent->id" />
+    @endif
     @forelse ($runs as $run)
         <details class="agent-run" wire:key="agent-run-{{ $run->id }}" @if ($loop->first) open @endif>
             <summary>#{{ $run->id }} · {{ $run->started_at->format('d/m/Y H:i:s') }} · {{ \App\Models\AiAgentRun::statusLabels()[$run->status] }} · {{ count($run->result['findings'] ?? []) }} hallazgos</summary>

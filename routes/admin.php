@@ -283,8 +283,13 @@ Route::resource('/roles', RoleController::class)
     ->except('show')
     ->middleware(['can:roles']);
 
+Route::get('/permissions', [\App\Http\Controllers\Admin\MenuAccessController::class, 'index'])->middleware('can:permisos')->name('permissions.index');
+Route::put('/permissions/positions', [\App\Http\Controllers\Admin\MenuAccessController::class, 'saveRoles'])->middleware('can:permisos')->name('permissions.positions.save');
+Route::get('/permissions/users/{user}', [\App\Http\Controllers\Admin\MenuAccessController::class, 'user'])->middleware('can:permisos')->name('permissions.user');
+Route::put('/permissions/users/{user}', [\App\Http\Controllers\Admin\MenuAccessController::class, 'saveUser'])->middleware('can:permisos')->name('permissions.user.save');
+Route::get('/capacitaciones/personal/access-preview', [\App\Http\Controllers\Admin\MenuAccessController::class, 'preview'])->name('capacitaciones.personal.access-preview');
 Route::resource('/permissions', PermissionController::class)
-    ->except('show')
+    ->except(['show', 'index'])
     ->middleware(['can:permisos']);
 
 Route::resource('/suppliers', SupplierController::class)
@@ -308,7 +313,7 @@ Route::prefix('/distribucion')
 
 
 Route::resource('/hospitals', HospitalController::class)
-    ->only(['index', 'edit', 'update'])
+    ->only(['index', 'edit', 'update', 'destroy'])
     ->middleware(['can:hospitales']);
 
 Route::patch('/hospitals/{hospital}/status', [HospitalController::class, 'toggleStatus'])

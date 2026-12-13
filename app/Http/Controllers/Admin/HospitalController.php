@@ -297,7 +297,22 @@ class HospitalController extends Controller
             'icon' => 'success',
         ]);
 
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Hospital actualizado.', 'redirect' => route('admin.hospitals.index')]);
+        }
+
         return redirect()->route('admin.hospitals.index');
+    }
+
+    public function destroy(Request $request, Hospital $hospital)
+    {
+        $request->validate(['confirmed' => ['required', 'accepted']]);
+        app(\App\Services\HospitalDeletion::class)->delete($hospital);
+        session()->flash('swal', ['title' => 'Hospital eliminado', 'text' => 'El hospital se eliminó correctamente.', 'icon' => 'success']);
+        $redirect = route('admin.hospitals.index', ['institution_id' => $request->input('institution_id', 'all')]);
+        return $request->expectsJson()
+            ? response()->json(['message' => 'Hospital eliminado.', 'redirect' => $redirect])
+            : redirect($redirect);
     }
 
     public function changeInstitution(Request $request, Hospital $hospital)

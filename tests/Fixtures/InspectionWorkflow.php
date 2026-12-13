@@ -24,7 +24,7 @@ class InspectionWorkflow
         foreach ([
             'users' => ['name', 'lastname', 'username', 'hospital_id', 'email', 'password'],
             'personnel_profiles' => ['user_id', 'positions'],
-            'hospitals' => ['name', 'laboratory_id'],
+            'hospitals' => ['name', 'laboratory_id', 'deleted_at'],
             'laboratories' => ['nombre'], 'warehouses' => ['name'],
             'medicine_batches' => ['warehouse_id', 'stock_actual'],
             'clientes' => ['nombre'], 'cliente_hospital' => ['hospital_id', 'cliente_id'],

@@ -39,8 +39,8 @@
         z-index: -1;
         inset: 0;
         content: '';
-        transform: skewX(20deg);
-        transform-origin: bottom left;
+        transform: skewX(-20deg);
+        transform-origin: bottom right;
         border: 1px solid #c7daf3;
         border-bottom: 0;
         border-radius: 10px 10px 0 0;

@@ -78,7 +78,7 @@ class CatalogoListasController extends Controller
         $browseCategories = $this->browseCategories();
         $category = array_key_exists($requestedCategory, $browseCategories)
             ? $requestedCategory
-            : self::DEFAULT_CATEGORY;
+            : array_key_first($browseCategories);
         $mode = null;
 
         if ($category === 'insumos') {
@@ -346,6 +346,10 @@ class CatalogoListasController extends Controller
         ]);
 
         $selectedItems = $this->selectedUnifiedItems($request);
+        $menuAccess = app(\App\Services\MenuAccess::class);
+        if ($menuAccess->managed($request->user())) foreach ($selectedItems as $category => $items) {
+            if ($items->isNotEmpty()) abort_unless($menuAccess->allows($request->user(), \App\Support\AdminMenuAccess::catalogPermission($category, true), 'edit'), 403);
+        }
         $this->validateUnifiedSelections($selectedItems, trim((string) $request->input('name')));
         $warehouseAttributes = $warehouseConfiguration->resolve($request);
 
@@ -524,7 +528,7 @@ class CatalogoListasController extends Controller
 
     private function browseCategories(): array
     {
-        return [
+        $categories = [
             self::ALL_CATEGORY => [
                 'label' => 'Todos',
                 'icon' => 'fa-solid fa-layer-group',
@@ -532,11 +536,17 @@ class CatalogoListasController extends Controller
             ],
             ...self::CATEGORIES,
         ];
+        $access = app(\App\Services\MenuAccess::class);
+        if (!$access->managed(auth()->user())) return $categories;
+        return array_filter($categories, fn ($key) => $key === 'todos' || $access->allows(auth()->user(), \App\Support\AdminMenuAccess::catalogPermission($key)) || $access->allows(auth()->user(), \App\Support\AdminMenuAccess::catalogPermission($key, true)), ARRAY_FILTER_USE_KEY);
     }
 
     private function priceListCategories(): array
     {
-        return array_intersect_key(self::CATEGORIES, array_flip(self::PRICE_LIST_CATEGORIES));
+        $categories = array_intersect_key(self::CATEGORIES, array_flip(self::PRICE_LIST_CATEGORIES));
+        $access = app(\App\Services\MenuAccess::class);
+        return !$access->managed(auth()->user()) ? $categories : array_filter($categories,
+            fn ($key) => $access->allows(auth()->user(), \App\Support\AdminMenuAccess::catalogPermission($key, true)), ARRAY_FILTER_USE_KEY);
     }
 
     private function browseCatalogRows(string $category): Collection
@@ -545,7 +555,7 @@ class CatalogoListasController extends Controller
             ? array_keys(self::CATEGORIES)
             : [$category];
 
-        return collect($categories)
+        return collect($categories)->filter(fn ($key) => !app(\App\Services\MenuAccess::class)->managed(auth()->user()) || app(\App\Services\MenuAccess::class)->allows(auth()->user(), \App\Support\AdminMenuAccess::catalogPermission($key)))
             ->flatMap(function (string $key) {
                 return $this->catalogRows($key)->map(function ($row) use ($key) {
                     $row->category_key = $key;
@@ -563,7 +573,7 @@ class CatalogoListasController extends Controller
             ? array_keys($this->priceListCategories())
             : [$category];
 
-        return collect($categories)
+        return collect($categories)->filter(fn ($key) => !app(\App\Services\MenuAccess::class)->managed(auth()->user()) || app(\App\Services\MenuAccess::class)->allows(auth()->user(), \App\Support\AdminMenuAccess::catalogPermission($key, true)))
             ->flatMap(function (string $key) {
                 return $this->priceListRows($key)->map(function ($row) use ($key) {
                     $row->category_key = $key;

@@ -968,9 +968,6 @@
                         @foreach ($isPersonnelPage ? $personnel : $visiblePersonnel as $person)
                             @php
                                 $personUser = $person['user'] ?? null;
-                                $credentials = $personUser && auth()->user()->can('usuarios')
-                                    ? \App\Support\PersonnelCredentialDisplay::forUser($personUser)
-                                    : null;
                             @endphp
                             <tr data-student-row data-student-name="{{ $person['name'] }}"
                                 data-student-id="{{ $person['studentId'] ?? $personUser?->id ?? '' }}"
@@ -1132,56 +1129,7 @@
                                 @endif
                                 @if ($isPersonnelPage)
                                     <td class="training-user-id-cell">{{ $personUser?->id ?? '-' }}</td>
-                                    <td class="training-user-access-cell is-software">
-                                        @if ($personUser)
-                                            @can('usuarios')
-                                                <x-inline-user-credential-editor :user="$personUser" field="username" compact />
-                                            @else
-                                                <span>{{ $personUser->username ?: 'Sin usuario' }}</span>
-                                            @endcan
-                                        @else
-                                            <span class="training-empty-program">Sin acceso</span>
-                                        @endif
-                                    </td>
-                                    <td class="training-user-access-cell is-software">
-                                        @if ($personUser)
-                                            @can('usuarios')
-                                                <x-inline-user-credential-editor :user="$personUser" field="password" compact
-                                                    :display-value="$credentials['software']['value']"
-                                                    :empty-label="$credentials['software']['empty_label']"
-                                                    :empty-hint="$credentials['software']['empty_hint']" />
-                                            @else
-                                                <span class="training-restricted-value">Restringido</span>
-                                            @endcan
-                                        @else
-                                            <span class="training-empty-program">Sin acceso</span>
-                                        @endif
-                                    </td>
-                                    <td class="training-user-access-cell is-training">
-                                        @if ($personUser)
-                                            @can('usuarios')
-                                                <x-inline-user-credential-editor :user="$personUser" field="training_username" compact />
-                                            @else
-                                                <span>{{ $personUser->training_username ?: 'Sin usuario' }}</span>
-                                            @endcan
-                                        @else
-                                            <span class="training-empty-program">Sin acceso</span>
-                                        @endif
-                                    </td>
-                                    <td class="training-user-access-cell is-training">
-                                        @if ($personUser)
-                                            @can('usuarios')
-                                                <x-inline-user-credential-editor :user="$personUser" field="training_password" compact
-                                                    :display-value="$credentials['training']['value']"
-                                                    :empty-label="$credentials['training']['empty_label']"
-                                                    :empty-hint="$credentials['training']['empty_hint']" />
-                                            @else
-                                                <span class="training-restricted-value">Restringido</span>
-                                            @endcan
-                                        @else
-                                            <span class="training-empty-program">Sin acceso</span>
-                                        @endif
-                                    </td>
+                                    @include('admin.users.partials.credential-cells', ['personUser' => $personUser])
                                     <td>{{ $person['central'] ?? 'Sin central asignada' }}</td>
                                     <td data-role-cell="{{ $personUser?->id }}">
                                         @if ($personUser)

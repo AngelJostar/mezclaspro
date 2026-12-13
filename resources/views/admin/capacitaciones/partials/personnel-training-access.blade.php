@@ -174,6 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('storage', event => { if (modal.open && event.key === 'mezclaspro.training.catalog-revision') refresh(); });
     retry.addEventListener('click', () => refresh(true));
     form.addEventListener('submit', async event => {
+        if (form.dataset.wizardStep && form.dataset.wizardStep !== '2') return;
         if (allowSubmit) return;
         event.preventDefault(); event.stopImmediatePropagation();
         if (checking) return;

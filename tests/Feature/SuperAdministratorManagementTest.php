@@ -1310,6 +1310,7 @@ class SuperAdministratorManagementTest extends TestCase
         });
 
         Schema::create('hospitals', function (Blueprint $table) {
+            $table->softDeletes();
             $table->id();
             $table->string('name');
             $table->foreignId('laboratory_id')->nullable();

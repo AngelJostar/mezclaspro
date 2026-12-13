@@ -13,7 +13,23 @@ class AgentOrder
     {
         $ids = json_decode(DB::table('ai_agent_user_orders')->where('user_id', $user->id)->value('agent_ids') ?? '[]', true);
         $positions = array_flip($ids);
-        return AiAgent::orderBy('name')->get()->sortBy(fn ($agent) => $positions[$agent->id] ?? PHP_INT_MAX)->values();
+        $favorites = array_flip(DB::table('ai_agent_user_favorites')->where('user_id', $user->id)->pluck('ai_agent_id')->all());
+        return AiAgent::orderBy('name')->get()
+            ->each(fn ($agent) => $agent->setAttribute('is_favorite', isset($favorites[$agent->id])))
+            ->sortBy(fn ($agent) => $positions[$agent->id] ?? PHP_INT_MAX)
+            ->sortByDesc('is_favorite')->values();
+    }
+
+    public static function setFavorite(User $user, int $agentId, bool $favorite): void
+    {
+        abort_unless($user->hasRole('Super Admin'), 403);
+        AiAgent::findOrFail($agentId);
+        $key = ['user_id' => $user->id, 'ai_agent_id' => $agentId];
+        if ($favorite) {
+            DB::table('ai_agent_user_favorites')->insertOrIgnore($key + ['created_at' => now(), 'updated_at' => now()]);
+        } else {
+            DB::table('ai_agent_user_favorites')->where($key)->delete();
+        }
     }
 
     public static function save(User $user, array $ids): void

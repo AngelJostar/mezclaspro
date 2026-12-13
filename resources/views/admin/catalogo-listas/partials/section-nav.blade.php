@@ -33,6 +33,10 @@
     };
 
     $supportsPriceLists = $category !== 'insumos';
+    $accessService = app(\App\Services\MenuAccess::class);
+    $managedAccess = $accessService->managed(auth()->user());
+    $catalogVisible = !$managedAccess || $category === 'todos' || $accessService->allows(auth()->user(), \App\Support\AdminMenuAccess::catalogPermission($category));
+    $listsVisible = !$managedAccess || $category === 'todos' || $accessService->allows(auth()->user(), \App\Support\AdminMenuAccess::catalogPermission($category, true));
 @endphp
 
 <div class="mb-5">
@@ -60,6 +64,9 @@
             class="category-carousel flex min-w-0 flex-1 justify-start gap-2 overflow-x-auto scroll-smooth py-1"
             style="scrollbar-width: none; -ms-overflow-style: none;">
             @foreach ($categories as $key => $meta)
+                @if ($managedAccess && $key !== 'todos' && !$accessService->allows(auth()->user(), \App\Support\AdminMenuAccess::catalogPermission($key, $mode === 'listas')) && $mode)
+                    @continue
+                @endif
                 @if (in_array($key, ['diluyentes', 'consumibles'], true))
                     @continue
                 @endif
@@ -99,12 +106,14 @@
 
     @unless ($embedded || $category === 'insumos')
         <div class="mt-3 flex flex-wrap items-center gap-2">
+            @if ($catalogVisible)
             <a href="{{ route('admin.catalogo-listas.catalog', array_merge(['category' => $category], $catalogRouteQuery)) }}"
                 class="inline-flex h-9 items-center gap-2 rounded-md border px-4 text-sm font-bold transition {{ $mode === 'catalogo' ? 'border-blue-950 bg-blue-950 text-white shadow-sm' : 'border-blue-900 bg-blue-900 text-white hover:bg-blue-950' }}">
                 <span>Catalogo</span>
             </a>
+            @endif
 
-            @if ($supportsPriceLists)
+            @if ($supportsPriceLists && $listsVisible)
                 <a href="{{ route('admin.catalogo-listas.lists', ['category' => $category]) }}"
                     class="inline-flex h-9 items-center gap-2 rounded-md border px-4 text-sm font-bold transition {{ $mode === 'listas' ? 'border-teal-700 bg-teal-700 text-white shadow-sm' : 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700' }}">
                     <span>Listas de precios</span>

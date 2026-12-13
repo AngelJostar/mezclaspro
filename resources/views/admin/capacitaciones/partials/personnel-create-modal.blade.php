@@ -17,6 +17,7 @@
         'cv',
         'prior_experience',
         'additional_information',
+        'access_overrides', 'access_revision', 'access_reviewed', 'access',
     ];
     $openPersonnelModal = $errors->hasAny($personnelFields)
         || collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'training_'));
@@ -26,7 +27,7 @@
     data-open-on-errors="{{ $openPersonnelModal ? 'true' : 'false' }}"
     aria-labelledby="personnel-create-title">
     <form method="POST" action="{{ route('admin.capacitaciones.personal.store') }}" enctype="multipart/form-data"
-        data-personnel-create-form>
+        data-personnel-create-form data-access-preview="{{ route('admin.capacitaciones.personal.access-preview') }}">
         @csrf
 
         <header class="personnel-create-header">

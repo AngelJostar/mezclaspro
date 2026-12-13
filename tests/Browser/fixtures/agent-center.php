@@ -8,13 +8,15 @@ Illuminate\Support\Facades\Http::preventStrayRequests();
 Illuminate\Support\Facades\DB::purge('sqlite');
 if (($argv[1] ?? '') === 'operational') {
     Tests\Fixtures\OperationalAgentData::seed();
+} elseif (in_array($argv[1] ?? '', ['purchases', 'purchases-empty'])) {
+    Tests\Fixtures\AgentPurchaseData::seed($argv[1] === 'purchases' ? 27 : 0);
 } elseif (($argv[1] ?? '') === 'promesa') {
     Tests\Fixtures\AgentCenter::seed();
     (new Database\Seeders\PromesaAiAgentsSeeder())->run();
 } else {
     Tests\Fixtures\AgentCenter::seed((int) ($argv[1] ?? 8));
 }
-if (($argv[1] ?? '') !== 'operational') Tests\Fixtures\AgentAuditData::seed();
+if (!in_array($argv[1] ?? '', ['operational', 'purchases', 'purchases-empty'])) Tests\Fixtures\AgentAuditData::seed();
 if (($argv[1] ?? '') === 'access') {
     App\Models\AiAgent::create(['name' => 'Auditoría de prueba', 'description' => 'Revisión de entregas', 'instructions' => 'Revisar los registros asignados.']);
     $member = App\Models\User::forceCreate(['name' => 'Ana García', 'username' => 'ana.prueba']);
@@ -39,7 +41,7 @@ if (($argv[1] ?? '') === 'clinical-chat') {
         ]]]]);
     }]);
 }
-if (($argv[1] ?? '') !== 'operational') Illuminate\Support\Facades\DB::table('medicine_batches')->insert(['lote' => 'LOTE-PRUEBA', 'stock_actual' => 3, 'stock_reservado' => 0, 'caducidad' => now()->addDays(5)->toDateString(), 'is_active' => 1, 'costo_unitario' => 100, 'laboratory_id' => 1, 'warehouse_id' => 1]);
+if (!in_array($argv[1] ?? '', ['operational', 'purchases', 'purchases-empty'])) Illuminate\Support\Facades\DB::table('medicine_batches')->insert(['lote' => 'LOTE-PRUEBA', 'stock_actual' => 3, 'stock_reservado' => 0, 'caducidad' => now()->addDays(5)->toDateString(), 'is_active' => 1, 'laboratory_id' => 1, 'warehouse_id' => 1, 'costo_unitario' => 100]);
 
 // Keep the synthetic database alive while the browser exercises real Livewire updates.
 while (($line = fgets(STDIN)) !== false) {

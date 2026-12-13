@@ -295,6 +295,10 @@
             }
 
             function openRoleModal(button) {
+                @if (app(\App\Services\MenuAccess::class)->available())
+                const userId = (button.dataset.action || '').match(/users\/(\d+)/)?.[1];
+                if (userId) { window.location.href = @js(route('admin.permissions.index')) + '?tab=users&user=' + userId; return; }
+                @endif
                 if (!roleModal || !roleForm) {
                     return;
                 }
@@ -603,6 +607,7 @@
                     const spinner = credentialForm.querySelector('[data-inline-submit-spinner]');
                     const error = credentialForm.querySelector('[data-inline-error]');
                     const submittedValue = input.value;
+                    const credentialData = new FormData(credentialForm);
 
                     if (error) {
                         error.hidden = true;
@@ -631,7 +636,7 @@
                                 Accept: 'application/json',
                                 'X-Requested-With': 'XMLHttpRequest',
                             },
-                            body: new FormData(credentialForm),
+                            body: credentialData,
                         });
                         const payload = await response.json().catch(function() {
                             return {};
@@ -641,7 +646,7 @@
                             throw new Error(validationMessage(payload));
                         }
 
-                        const savedValue = payload.value || payload.username || submittedValue.trim();
+                        const savedValue = payload.value ?? payload.username ?? (credentialForm.dataset.isPassword === 'true' ? submittedValue : submittedValue.trim());
                         credentialForm.dataset.originalValue = savedValue;
                         input.value = savedValue;
                         updateDisplayedValue(credentialForm, savedValue);

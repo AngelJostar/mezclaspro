@@ -29,6 +29,7 @@ class OperationalAgentData
             '2026_10_06_190000_create_conciliation_periods.php', '2026_10_07_120000_add_creation_batch_to_conciliation_periods.php',
             '2026_10_07_150000_create_conciliation_period_decisions.php', '2026_10_07_160100_add_request_version_to_period_decisions.php',
             '2026_11_12_000001_create_operational_agent_tables.php',
+            '2026_12_11_160000_create_ai_agent_user_favorites.php',
         ] as $file) (require database_path('migrations/'.$file))->up();
         DB::table('cliente_hospital')->insert(['hospital_id' => 2, 'cliente_id' => 1]);
         DB::table('mezclas')->whereIn('id', [1, 2, 3, 4])->update(['remision' => DB::raw("'REM-' || id")]);

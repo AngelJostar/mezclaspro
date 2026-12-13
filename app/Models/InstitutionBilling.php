@@ -43,7 +43,7 @@ class InstitutionBilling extends Model
 
     public function hospital()
     {
-        return $this->belongsTo(Hospital::class);
+        return $this->belongsTo(Hospital::class)->withTrashed();
     }
 
     public function movements()

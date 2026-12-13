@@ -158,6 +158,13 @@ class AgentCenter extends Component
         $this->status = 'Orden de agentes guardado para tu usuario.';
     }
 
+    public function setAgentFavorite(int $id, bool $favorite): void
+    {
+        $this->authorizeAccess();
+        \App\Services\Agents\AgentOrder::setFavorite(Auth::user(), $id, $favorite);
+        $this->status = $favorite ? 'Agente agregado a tus favoritos.' : 'Agente quitado de tus favoritos.';
+    }
+
     public function openCreate(): void
     {
         $this->authorizeAccess();

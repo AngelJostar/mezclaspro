@@ -18,7 +18,7 @@ final class PurchaseNavigation
             'rejected' => 'Rechazadas',
             'minimum-stock' => 'Stock Mínimo',
         ] as $key => $label) {
-            $permission = $key === 'minimum-stock' ? 'menu.compras' : 'menu.compras.'.$key;
+            $permission = $key === 'minimum-stock' && !app(\App\Services\MenuAccess::class)->managed($user) ? 'menu.compras' : 'menu.compras.'.$key;
             if (! AdminMenuAccess::allows($user, $permission)) {
                 continue;
             }

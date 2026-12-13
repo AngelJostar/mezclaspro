@@ -2,6 +2,7 @@ import { createIcons, ArrowUp, ArrowDown } from 'lucide';
 
 const instances = new Map();
 const serverConfigurations = new WeakMap();
+const explicitColumnMappings = new WeakMap();
 let sequence = 0;
 let scanTimer = null;
 
@@ -44,7 +45,8 @@ function getRows(table) {
     const rows = window.jQuery?.fn?.dataTable?.isDataTable?.(table)
         ? window.jQuery(table).DataTable().rows().nodes().toArray()
         : Array.from(table.tBodies).flatMap((tbody) => Array.from(tbody.rows));
-    const columnCount = table.tHead?.rows[table.tHead.rows.length - 1]?.cells.length;
+    const columnCount = Math.max(0, ...Array.from(table.tHead?.rows || []).map(row =>
+        Array.from(row.cells).reduce((count, cell) => count + cell.colSpan, 0)));
 
     // Full-width empty-state messages are not records or filter options.
     return rows.filter((row) => !(row.cells.length === 1
@@ -66,9 +68,18 @@ function controlValue(control) {
 }
 
 function cellValue(row, columnIndex) {
-    const cell = row.cells[columnIndex];
+    const columns = explicitColumnMappings.get(row.closest('table'))?.[columnIndex];
+    if (columns) return columns.map(index => displayCellValue(row.cells[index])).join(' · ');
+    return displayCellValue(row.cells[columnIndex]);
+}
+
+function displayCellValue(cell) {
     if (!cell) return '';
     if (cell.hasAttribute('data-column-filter-value')) return normalize(cell.dataset.columnFilterValue);
+
+    // Inline editors contain hidden draft inputs; filter the saved value shown to the user.
+    const savedValue = cell.querySelector('[data-inline-value]');
+    if (savedValue) return normalize(savedValue.textContent);
 
     const controls = Array.from(cell.querySelectorAll('input:not([type="hidden"]), select, textarea'));
     if (controls.length > 0) {
@@ -142,6 +153,7 @@ function createTrigger(header, columnIndex, triggerClass, server) {
     wrapper.className = 'flex items-center gap-2';
     content.className = 'min-w-0 flex-1';
     trigger.type = 'button';
+    trigger.dataset.tableColumnTrigger = '';
     trigger.dataset.column = String(columnIndex);
     trigger.className = `${triggerClass} inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-slate-300 bg-white text-slate-600 transition hover:bg-slate-200 hover:text-slate-800`;
     trigger.title = `${server ? 'Ordenar y filtrar' : 'Filtrar'} ${label}`;
@@ -199,18 +211,24 @@ function enhanceTable(table) {
     const headerRows = table.tHead?.rows;
     if (!headerRows?.length) return;
 
-    const headerRow = headerRows[headerRows.length - 1];
-    const headers = Array.from(headerRow.cells);
+    // Explicit mappings opt grouped headers into filtering without guessing their body indexes.
+    const mappedHeaders = Array.from(table.tHead.querySelectorAll('[data-column-filter-columns]'));
+    const headers = mappedHeaders.length ? mappedHeaders : Array.from(headerRows[headerRows.length - 1].cells);
     const rows = getRows(table);
     if (!headers.length) return;
-    if (headers.some((header) => header.colSpan > 1 || header.rowSpan > 1)) return;
-    if (rows.length > 0 && !rows.some((row) => row.cells.length >= headers.length)) return;
+    if (mappedHeaders.length) {
+        explicitColumnMappings.set(table, mappedHeaders.map(header =>
+            header.dataset.columnFilterColumns.split(',').map(Number).filter(index => Number.isInteger(index) && index >= 0)));
+    } else {
+        if (headers.some((header) => header.colSpan > 1 || header.rowSpan > 1)) return;
+        if (rows.length > 0 && !rows.some((row) => row.cells.length >= headers.length)) return;
+    }
 
     const instanceId = `automatic-table-filter-${++sequence}`;
     const triggerClass = `js-${instanceId}`;
     const filterableColumns = headers
         .map((header, columnIndex) => ({ header, columnIndex }))
-        .filter(({ header, columnIndex }) => !isCommandColumn(table, header, columnIndex));
+        .filter(({ header, columnIndex }) => mappedHeaders.length || !isCommandColumn(table, header, columnIndex));
 
     if (!filterableColumns.length) return;
 
@@ -219,6 +237,12 @@ function enhanceTable(table) {
         createTrigger(header, columnIndex, triggerClass, server)
     ));
     const panel = createPanel(instanceId, server);
+    if (table.dataset.columnFilterScope) {
+        const scope = document.createElement('p');
+        scope.className = 'px-3 pt-3 text-xs text-slate-500';
+        scope.textContent = table.dataset.columnFilterScope;
+        panel.prepend(scope);
+    }
     const controller = new AbortController();
     const listenerOptions = { signal: controller.signal };
     const appliedFilters = new Map();
@@ -245,6 +269,13 @@ function enhanceTable(table) {
         getRows(table).forEach((row) => {
             row.classList.toggle('automatic-column-filter-hidden', !rowMatches(row));
         });
+        const summary = document.getElementById(table.dataset.columnFilterSummary || '');
+        if (summary) {
+            const rows = getRows(table);
+            summary.hidden = appliedFilters.size === 0;
+            const text = `${rows.filter(rowMatches).length} de ${rows.length} usuarios en esta página`;
+            if (summary.textContent !== text) summary.textContent = text;
+        }
     };
 
     const updateAllCheckbox = () => {

@@ -82,12 +82,113 @@ test('drag and keyboard reorder agents, persist after reload, and keep selection
     } finally {await f.close();await browser.close();}
 });
 
+test('favorites stay first after reload and can be removed from the open agent on desktop and mobile',async()=>{
+    const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
+    try {for(const width of [1366,390]) {
+        const f=await openFixture(browser,'8',width);
+        try {
+            const page=f.page;
+            const cards=page.locator('[data-agent-select]');
+            const initial=await cards.evaluateAll(els=>els.map(el=>el.dataset.agentSelect));
+            const favorite=initial[3];
+            const star=page.locator(`.agent-carousel-track [data-agent-favorite="${favorite}"]`);
+            await star.click();
+            await page.waitForFunction(id=>document.querySelector('[data-agent-select]')?.dataset.agentSelect===id,favorite);
+            assert.equal(await page.locator('[data-agent-information]').count(),0);
+            await page.reload();
+            assert.equal(await cards.first().getAttribute('data-agent-select'),favorite);
+            assert.equal(await star.getAttribute('aria-pressed'),'true');
+            await page.locator(`.agent-carousel-track [data-agent-favorite="${initial[1]}"]`).click();
+            await page.waitForFunction(id=>document.querySelector('[data-agent-select]')?.dataset.agentSelect===id,initial[1]);
+            await cards.nth(1).press('Alt+ArrowLeft');
+            await page.getByText('Orden de agentes guardado para tu usuario.').waitFor();
+            await page.reload();
+            assert.deepEqual((await cards.evaluateAll(els=>els.map(el=>el.dataset.agentSelect))).slice(0,2),[favorite,initial[1]]);
+            await cards.nth(2).press('Alt+ArrowLeft');
+            assert.equal(await cards.first().getAttribute('data-agent-select'),favorite);
+            await cards.first().click();
+            const details=page.locator(`[data-agent-information="${favorite}"]`);
+            const headerStar=details.locator('[data-agent-favorite]');
+            await headerStar.waitFor();
+            assert.equal(await headerStar.getAttribute('aria-pressed'),'true');
+            if(process.env.AGENT_SCREENSHOTS) await page.screenshot({path:path.join(process.env.AGENT_SCREENSHOTS,`agente-favoritos-${width}.png`),fullPage:true});
+            await headerStar.click();
+            await page.waitForFunction(id=>document.querySelector(`[data-agent-information="${id}"] [data-agent-favorite]`)?.getAttribute('aria-pressed')==='false',favorite);
+            assert.equal(await details.isVisible(),true);
+            assert.equal(await star.getAttribute('aria-pressed'),'false');
+            assert.equal(await cards.first().getAttribute('data-agent-select'),initial[1]);
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+            assert.deepEqual(f.errors,[]);
+        } finally {await f.close();}
+    }} finally {await browser.close();}
+});
+
+test('purchase follow-up opens every product in a paginated modal and closes on desktop and mobile',async()=>{
+    const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
+    try {for(const width of [1366,390]) {
+        const f=await openFixture(browser,'purchases',width);
+        try {
+            const page=f.page;
+            await page.getByRole('button',{name:'Compras y proveedores',exact:true}).click();
+            const view=page.locator('.agent-purchase-follow-up').getByRole('button',{name:'Ver',exact:true});
+            await view.click();
+            const modal=page.getByRole('dialog',{name:'Detalle de compras',exact:true});
+            await modal.waitFor();
+            const rows=modal.locator('tbody tr');
+            assert.equal(await rows.count(),26);
+            const first=rows.first();
+            for(const value of ['Insumo de prueba A · Caja de 20 piezas','3','$125.50','$376.50','María Compras','11/12/2026','Proveedor Alfa']) {
+                assert.equal(await first.getByRole('cell',{name:value,exact:true}).count(),1);
+            }
+            assert.equal(await rows.nth(1).getByRole('cell',{name:'$12.50',exact:true}).count(),1);
+            assert.equal(await rows.nth(2).getByRole('cell',{name:'Sin registrar',exact:true}).count(),2);
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+            const bounds=await modal.boundingBox();
+            assert.ok(bounds.x>=0 && bounds.x+bounds.width<=width+1);
+            assert.ok(bounds.y>=0 && bounds.y+bounds.height<=950);
+            if(process.env.AGENT_SCREENSHOTS) await page.screenshot({path:path.join(process.env.AGENT_SCREENSHOTS,`agente-compras-${width}.png`)});
+            await modal.getByRole('button',{name:'Siguiente',exact:true}).click();
+            await modal.getByText('Página 2 de 2',{exact:true}).waitFor();
+            assert.equal(await rows.count(),2);
+            assert.equal(await modal.getByText('Solicitante histórico',{exact:true}).count(),1);
+            assert.equal(await modal.getByRole('button',{name:'Siguiente',exact:true}).isDisabled(),true);
+            await modal.getByRole('button',{name:'Cerrar detalle de compras',exact:true}).click();
+            await modal.waitFor({state:'hidden'});
+            await view.click();
+            await modal.getByText('Página 1 de 2',{exact:true}).waitFor();
+            await page.keyboard.press('Escape');
+            await modal.waitFor({state:'hidden'});
+            assert.equal(await view.evaluate(el=>el===document.activeElement),true);
+            assert.deepEqual(f.errors,[]);
+        } finally {await f.close();}
+    }
+    const empty=await openFixture(browser,'purchases-empty');
+    try {
+        await empty.page.getByRole('button',{name:'Compras y proveedores',exact:true}).click();
+        await empty.page.getByRole('button',{name:'Ver',exact:true}).click();
+        const modal=empty.page.getByRole('dialog',{name:'Detalle de compras',exact:true});
+        await modal.getByText('No hay compras registradas.',{exact:true}).waitFor();
+        if(process.env.AGENT_SCREENSHOTS) await empty.page.screenshot({path:path.join(process.env.AGENT_SCREENSHOTS,'agente-compras-vacio.png')});
+        await modal.getByRole('button',{name:'Cerrar',exact:true}).click();
+        await modal.waitFor({state:'hidden'});
+        assert.deepEqual(empty.errors,[]);
+    } finally {await empty.close();}
+    } finally {await browser.close();}
+});
+
 test('operational agents configure recipients and show a patient comparison on desktop and mobile',async()=>{
     const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
     try {for(const width of [1366,390]) {
         const f=await openFixture(browser,'operational',width);
         try {
             await f.page.getByRole('button',{name:'Envío automático de conciliaciones',exact:true}).click();
+            const headerStar=f.page.locator('[data-agent-information] [data-agent-favorite]');
+            await headerStar.click();
+            await f.page.waitForFunction(()=>document.querySelector('[data-agent-information] [data-agent-favorite]')?.getAttribute('aria-pressed')==='true');
+            const favoriteId=await headerStar.getAttribute('data-agent-favorite');
+            assert.equal(await f.page.locator('[data-agent-select]').first().getAttribute('data-agent-select'),favoriteId);
+            await f.page.locator(`.agent-carousel-track [data-agent-favorite="${favoriteId}"]`).click();
+            await f.page.waitForFunction(()=>document.querySelector('[data-agent-information] [data-agent-favorite]')?.getAttribute('aria-pressed')==='false');
             await exerciseOverview(f.page);
             await f.page.getByRole('checkbox',{name:'Seleccionar todos los hospitales activos'}).check();
             await f.page.getByText('2 seleccionados',{exact:true}).waitFor();

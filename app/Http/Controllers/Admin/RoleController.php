@@ -13,18 +13,27 @@ class RoleController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
+        $request->validate(['q' => ['nullable', 'string', 'max:255'], 'laboratory_id' => ['nullable', 'integer']]);
         $roles = Role::query()->withCount('users')->orderBy('id')->get();
-        $users = auth()->user()?->hasRole('Super Admin')
-            ? User::query()
-                ->select('id', 'name', 'lastname', 'username', 'hospital_id')
-                ->with(['roles:id,name', 'hospital:id,name'])
-                ->orderBy('username')
-                ->get()
-            : collect();
+        $search = trim((string) $request->query('q', ''));
+        $laboratories = \App\Models\Oncologicos\Laboratory::query()->orderBy('nombre')->get(['id', 'nombre']);
+        $selectedLaboratory = $laboratories->firstWhere('id', $request->integer('laboratory_id'));
+        $users = \App\Support\PersonnelDirectory::query($selectedLaboratory?->id)
+            ->select('id', 'name', 'lastname', 'username', 'password', 'credential_password',
+                'training_username', 'training_password', 'training_credential_password', 'hospital_id', 'is_active')
+            ->with(['roles:id,name', 'personnelProfile.laboratory:id,nombre', 'hospital:id,laboratory_id', 'hospital.laboratory:id,nombre'])
+            ->when($search !== '', function ($query) use ($search) {
+                foreach (preg_split('/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY) as $term) {
+                    $query->where(fn ($query) => $query->where('name', 'like', '%'.$term.'%')->orWhere('lastname', 'like', '%'.$term.'%')
+                        ->orWhere('username', 'like', '%'.$term.'%')->orWhere('training_username', 'like', '%'.$term.'%'));
+                }
+            })
+            ->orderBy('name')->orderBy('id')->paginate(25)->withQueryString();
 
-        return view('admin.roles.index', compact('roles', 'users'));
+        return response()->view('admin.roles.index', compact('roles', 'users', 'laboratories', 'selectedLaboratory', 'search'))
+            ->header('Cache-Control', 'no-store, private');
     }
 
     /**
@@ -41,6 +50,8 @@ class RoleController extends Controller
      */
     public function store(Request $request)
     {
+        $menuAccess = app(\App\Services\MenuAccess::class);
+        if ($menuAccess->available()) abort_unless($menuAccess->canManage($request->user()), 403);
         $request->validate([
             'name' => ['required', 'unique:roles,name'],
             'permissions' => 'nullable|array',
@@ -51,6 +62,9 @@ class RoleController extends Controller
         ]);
 
         $role->permissions()->attach($request->permissions);
+        if ($menuAccess->available() && !in_array($role->name, array_merge(\App\Services\MenuAccess::EXTERNAL_ROLES, ['Super Admin']), true)) {
+            $menuAccess->save('role', $role->id, $menuAccess->roleAccess($role->fresh('permissions')), 0, $request->user(), 'create');
+        }
 
         session()->flash('swal', [
             'icon' => 'success',
@@ -74,6 +88,10 @@ class RoleController extends Controller
      */
     public function edit(Role $role)
     {
+        if (app(\App\Services\MenuAccess::class)->available()
+            && !in_array($role->name, array_merge(\App\Services\MenuAccess::EXTERNAL_ROLES, ['Super Admin']), true)) {
+            return redirect()->route('admin.permissions.index', ['role' => $role->id]);
+        }
         $permissions = Permission::all();
         return view('admin.roles.edit', compact('role', 'permissions'));
     }
@@ -83,6 +101,10 @@ class RoleController extends Controller
      */
     public function update(Request $request, Role $role)
     {
+        if (app(\App\Services\MenuAccess::class)->available()) {
+            abort_unless($request->user()->hasRole('Super Admin'), 403);
+            abort_unless(in_array($role->name, array_merge(\App\Services\MenuAccess::EXTERNAL_ROLES, ['Super Admin']), true), 422, 'Configura los accesos del puesto en Permisos → Por puesto.');
+        }
         if (in_array($role->name, ['Capacitacion', 'Administracion y facturacion'], true)) {
             $role->syncPermissions([]);
 

@@ -1,0 +1,121 @@
+.access-ui{color:#202851}.access-ui h1{font-size:24px;font-weight:650}.access-ui p{margin:6px 0 14px}.access-ui button,.access-ui select,.access-ui input[type=search]{font:inherit;border:1px solid #cbd5e6;border-radius:6px;background:#fff;color:#25335a;padding:7px 12px;font-size:13px;line-height:1.4}.access-ui button{cursor:pointer}.access-ui button:hover{background:#f0f5ff}.access-ui button:disabled{opacity:.5;cursor:not-allowed}.access-ui :focus-visible{outline:2px solid #5254b6;outline-offset:2px}.access-ui .access-primary{background:#39357d;color:white;border-color:#39357d}.access-ui .access-primary:hover{background:#29265e}.access-ui input[type=checkbox]{accent-color:#3545a3;width:15px;height:15px;flex-shrink:0;cursor:pointer}.access-ui .access-muted{font-size:12px;color:#697692}.access-dialog{padding:0;border:1px solid #dbe3f1;border-radius:12px;width:min(1180px,calc(100vw - 36px));max-width:none;max-height:calc(100dvh - 36px);margin:auto;background:white;color:#202851;box-shadow:0 20px 70px #14203d44}.access-dialog[open]{display:flex;flex-direction:column}.access-dialog::backdrop{background:#14203d88}.access-dialog header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding:20px 24px;border-bottom:1px solid #e1e7f1;flex-shrink:0}.access-dialog h2{font-size:21px;font-weight:650}.access-dialog header p{font-size:13px;color:#66759a;margin:5px 0 0}.access-dialog header>button{font-size:22px;line-height:22px;padding:5px 10px}.access-body{padding:18px 24px;overflow:auto;min-height:0}.access-dialog footer{padding:16px 24px;border-top:1px solid #dfe5ef;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-shrink:0;font-size:12px;color:#66759a}.access-dialog footer>div{display:flex;gap:8px}.access-tabs{display:flex;gap:12px;padding:10px 24px 0;border-bottom:1px solid #e2e8f0}.access-tabs button{border:0;border-radius:0;background:white;padding:12px}.access-tabs [aria-selected=true]{border-bottom:2px solid #39357d;font-weight:600;color:#39357d}.access-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.access-toolbar input[type=search]{flex:1;min-width:200px}.access-select-all{background:#f1f5fc;border:1px solid #dfe5ef;border-radius:5px;display:flex;gap:16px;align-items:center;padding:9px 12px;font-size:12px;margin:12px 0}.access-select-all label{display:flex;gap:8px;align-items:center;white-space:nowrap}.access-select-all span{color:#65718a}.access-scroll{border:1px solid #dfe5ef;border-radius:7px;overflow:auto;max-height:50vh}.access-tree{width:100%;border-collapse:collapse;min-width:650px;font-size:13px;text-align:left}.access-tree th{background:#f1f4f8;padding:11px 14px;font-weight:600;white-space:nowrap;position:sticky;top:0;z-index:1}.access-tree td{padding:9px 14px;border-top:1px solid #e5eaf3;vertical-align:middle}.access-tree tr:hover>td{background:#f8fbff}.access-tree .access-role{background:#f6f8fe;font-weight:600}.access-tree .access-menu{background:#fbfcfe}.access-tree .access-node{display:flex;align-items:center;gap:9px;min-height:23px}.access-tree .access-expander{padding:0;width:19px;height:19px;border-radius:3px;font-size:15px;line-height:16px}.access-tree .access-state{color:#657695;font-size:12px}.access-tree .access-center{text-align:center}.access-tree .access-origin{display:inline-block;border-radius:12px;font-size:11px;padding:3px 8px;background:#eef2f7;color:#60708f}.access-tree .access-origin.personal{background:#e8f8f5;color:#08796b}.access-empty{padding:35px;text-align:center;color:#657695}.access-history{margin-top:18px;font-size:12px}.access-history summary{cursor:pointer}.access-history li{padding:6px 0;border-bottom:1px solid #edf0f5}.access-error{color:#b42318!important}.access-success{color:#008875!important}.access-review{display:grid;grid-template-columns:1fr 280px;gap:20px}.access-preview{border:1px solid #dde4f0;border-radius:8px;padding:16px;background:#f8faff}.access-preview h3{font-weight:600;margin-bottom:12px}.access-preview ul{padding-left:18px;list-style:disc;font-size:13px}.access-preview li{margin:6px 0}.access-steps{display:flex;gap:8px;padding:12px 20px;border-bottom:1px solid #e2e8f0;background:white}.access-steps span{padding:7px 12px;font-size:13px;border-radius:6px;color:#657695}.access-steps [aria-current=step]{background:#eeeffa;color:#39357d;font-weight:600}.access-wizard-panel{padding:20px;overflow:auto;min-height:0;background:white}.access-wizard-footer{display:flex;justify-content:space-between;gap:12px;padding:14px 20px;background:white;border-top:1px solid #dfe5ef}.access-wizard-footer>div{display:flex;gap:8px}.access-ui [hidden]{display:none!important}.access-ui.personnel-create-modal{background:white}.access-ui.personnel-create-modal>form{display:flex;flex-direction:column;overflow:hidden}.access-ui .personnel-create-body{overflow:auto;min-height:0}.access-ui .personnel-create-header{flex-shrink:0}.access-user-summary{display:flex;gap:12px;flex-wrap:wrap;padding:12px 0}.access-user-summary strong{font-weight:600}@media(max-width:720px){.access-body,.access-dialog header,.access-dialog footer{padding:14px}.access-select-all{align-items:flex-start;flex-direction:column;gap:5px}.access-review{grid-template-columns:1fr}.access-dialog footer{flex-wrap:wrap}.access-steps{padding:8px}.access-steps span{padding:7px;font-size:11px}}
+
+/* The permissions workspace and each user's access tree live in the main page. */
+.access-panel{background:#fff;border:1px solid #dfe6f2;border-radius:12px;min-width:0;overflow:hidden}
+.access-page-header{padding:24px 24px 16px}
+.access-page-header p{font-size:13px;color:#697692;margin:5px 0 0}
+.access-panel>.access-tabs{padding:0 24px;gap:22px}
+.access-tabs [role=tab]{display:inline-flex;align-items:center;gap:8px;padding:14px 4px}
+.access-tabs svg{width:17px;height:17px}
+.access-panel .access-body{padding:18px 24px 8px;overflow:visible}
+.access-section-heading h2{font-size:17px;font-weight:600}
+.access-panel .access-toolbar{margin:14px 0 12px}
+.access-panel .access-scroll{max-height:58vh;scrollbar-width:thin;scrollbar-color:#a6b3ca #f5f7fc}
+.access-panel .access-tree td{padding:10px 14px}
+.access-panel .access-tree td>button{padding:5px 11px;font-size:12px}
+.access-panel .access-tree th:first-child{width:44%}
+.access-legend{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:10px 0!important}
+.access-page-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 24px;border-top:1px solid #e0e7f2;color:#697692;font-size:12px;background:white}
+.access-page-footer>div{display:flex;gap:8px}
+.access-page-footer button{padding:7px 18px}
+.access-panel [data-permissions-message]:empty{display:none}
+@media(max-width:720px){.access-page-header,.access-panel .access-body,.access-page-footer{padding:14px}.access-panel>.access-tabs{padding:0 14px}.access-page-footer{flex-wrap:wrap}.access-panel .access-scroll{max-height:60vh}}
+
+.access-panel .access-users-workspace{max-height:none}
+.access-user-list>thead>tr>th:first-child{width:40%}
+.access-user-list>thead>tr>th:last-child{width:170px}
+.access-user-row.is-open{background:#f0f3fc}
+.access-user-row .access-node{align-items:flex-start}
+.access-user-row .access-expander{margin-top:2px;flex-shrink:0}
+.access-user-login,.access-user-count{display:block;margin-top:5px;color:#697692;font-size:12px;line-height:1.4}
+.access-draft-badge{display:inline-block;margin-top:6px;padding:3px 7px;border-radius:5px;background:#fff5da;color:#8b5b05;font-size:11px}
+.access-panel .access-user-detail>td{padding:20px 28px 24px;background:#fff}
+.access-user-list>tbody>.access-user-detail:hover>td{background:#fff}
+.access-user-editor{padding:0;background:white}
+.access-user-editor-heading{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.access-user-editor-heading h3{margin:0;font-size:15px;font-weight:600}
+.access-user-editor-heading>.access-origin{white-space:nowrap}
+.access-panel .access-user-editor .access-scroll{max-height:none;border-radius:6px}
+.access-user-editor .access-tree{min-width:720px}
+.access-panel .access-user-editor .access-tree th:first-child{width:40%}
+.access-user-editor .access-tree th{position:static}
+.access-panel .access-user-editor .access-tree td{padding-top:9px;padding-bottom:9px}
+.access-panel .access-user-editor .access-tree td.access-leaf-cell{padding-left:44px}
+.access-matrix-selection{display:flex;align-items:center;gap:16px;padding:9px 12px;border:1px solid #e0e6f2;border-radius:5px;background:#f5f7fc;font-size:12px}
+.access-matrix-selection label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.access-matrix-selection span{color:#697692}
+.access-user-footer{margin-top:16px;padding-top:14px;border-top:1px solid #e1e7f1;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.access-user-footer p{margin:0;max-width:65%}
+.access-user-footer>div{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.access-user-filter{padding:12px}
+@media(max-width:720px){.access-panel .access-users-workspace{max-height:none}.access-panel .access-user-detail>td{padding:0 8px 8px 12px}.access-user-editor{padding:14px}.access-matrix-selection{align-items:flex-start;flex-direction:column;gap:6px}.access-user-footer{flex-wrap:wrap}.access-user-footer p{max-width:100%}}
+
+/* A single access level keeps the everyday editor compact. Detailed flags remain available. */
+.access-ui .access-user-name{border:0;background:transparent;padding:0;text-align:left;font-weight:600;line-height:1.5}
+.access-ui .access-user-name:hover{background:transparent;color:#51449b;text-decoration:underline}
+.access-user-dialog{width:min(1000px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:hidden}
+.access-user-dialog header{padding:18px 24px}
+.access-user-dialog header h2{margin:0;font-size:20px}
+.access-user-dialog header>div{min-width:0}
+.access-user-dialog header>button{flex-shrink:0;width:34px;height:34px;padding:0;font-size:22px}
+.access-user-dialog-content{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.access-user-dialog-content>p,.access-user-dialog-content>button{margin:20px 24px}
+.access-user-dialog .access-user-editor{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;padding:0}
+.access-user-dialog-scroll{padding:18px 24px;overflow:auto;min-height:0;overscroll-behavior:contain}
+.access-user-dialog .access-user-editor .access-scroll{max-height:none}
+.access-user-dialog .access-user-footer{flex-shrink:0;padding:14px 24px;margin:0;border-top:1px solid #e5e9f0;background:#fff}
+.access-user-dialog .access-user-footer>div{margin-left:auto}
+.access-user-dialog .access-user-footer button{white-space:nowrap}
+@media(max-width:720px){.access-user-dialog header,.access-user-dialog-scroll{padding:14px}.access-user-dialog header h2{font-size:17px}.access-user-dialog .access-user-footer{padding:12px 14px}.access-user-dialog .access-user-footer p{font-size:11px}}
+.access-matrix-simple .access-toolbar{gap:10px}
+.access-matrix-simple .access-toolbar input[type=search]{min-width:0}
+.access-matrix-options{position:relative;flex-shrink:0;font-size:12px}
+.access-matrix-options summary{list-style:none;cursor:pointer;border:1px solid #dce2ec;border-radius:6px;padding:8px 12px;background:#fff;color:#53617a}
+.access-matrix-options summary::-webkit-details-marker{display:none}
+.access-matrix-options summary::after{content:'⌄';margin-left:10px}
+.access-matrix-options[open] summary{background:#f7f8fc}
+.access-matrix-options>div{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:250px;max-width:calc(100vw - 70px);padding:6px;background:#fff;border:1px solid #e0e5ed;border-radius:8px;box-shadow:0 8px 24px #20285118}
+.access-matrix-options button{display:block;width:100%;text-align:left;border:0;font-size:12px;padding:9px 10px}
+.access-matrix-options p{font-size:11px;color:#76829a;padding:8px 10px 4px;margin:0;border-top:1px solid #edf0f5}
+.access-matrix-simple .access-matrix-selection{padding:0 0 12px;border:0;border-radius:0;background:transparent;justify-content:space-between}
+.access-matrix-simple .access-matrix-selection label{color:#53617a;font-size:12px}
+.access-matrix-simple .access-matrix-selection span{font-size:11px}
+.access-ui .access-matrix-simple .access-scroll{border:0;border-top:1px solid #e7eaf1;border-bottom:1px solid #e7eaf1;border-radius:0}
+.access-ui .access-simple-table{min-width:0;width:100%;table-layout:fixed}
+.access-ui .access-simple-table th{background:#fff;color:#6b768b;font-size:11px;font-weight:500;padding:10px 12px}
+.access-ui .access-user-editor .access-simple-table th:first-child{width:auto}
+.access-ui .access-simple-table th.access-level-heading{width:112px;text-align:center;white-space:normal;padding:10px 8px}
+.access-level-heading>span{display:block}
+.access-column-all{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:7px;min-height:30px;font-size:10px;line-height:1.3;color:#39357d;cursor:pointer}
+.access-ui .access-column-all input{margin:0;width:15px;height:15px}
+.access-column-all:has(input:disabled){opacity:.5;cursor:default}
+.access-ui .access-simple-table td{border-color:#edf0f4;padding:8px 12px;height:44px}
+.access-ui .access-simple-table .access-menu{background:white}
+.access-simple-table .access-node strong{font-weight:550}
+.access-simple-table .access-expander{border:0;background:transparent;color:#6e7890;flex-shrink:0}
+.access-simple-table .access-leaf-cell{color:#52617c}
+.access-ui .access-simple-table .access-level-cell{text-align:center;padding:0}
+.access-level-cell label{display:flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer}
+.access-ui .access-level-cell input{margin:0;width:17px;height:17px}
+.access-ui .access-level-cell input:disabled{cursor:default}
+.access-personal-note{display:inline-flex;align-items:center;gap:4px;margin-left:10px;font-size:10px;color:#6b7891;white-space:nowrap}
+.access-ui .access-personal-note button{padding:0;border:0;background:transparent;font-size:16px;color:#6b7891;line-height:20px;width:24px}
+.access-user-editor .access-history{margin-top:12px;color:#768199;font-size:11px}
+.access-user-editor .access-user-footer{border-top:0;margin-top:10px;padding-top:8px}
+@media(max-width:720px){
+    .access-user-list{min-width:0;table-layout:fixed}
+    .access-panel .access-user-list>thead>tr>th:first-child{width:auto}
+    .access-user-list>thead>tr>th:nth-child(2),.access-user-list>tbody>.access-user-row>td:nth-child(2){display:none}
+    .access-user-list>thead>tr>th:last-child{width:112px}
+    .access-user-row .access-node{overflow-wrap:anywhere}
+    .access-panel .access-user-row>td{padding:10px 8px}
+    .access-panel .access-user-row>td>button{font-size:11px;padding:6px}
+    .access-panel .access-user-detail>td{padding:14px 8px}
+    .access-user-editor{padding:0}
+    .access-ui .access-simple-table th.access-level-heading{width:62px;padding:10px 3px;font-size:10px}
+    .access-column-all{flex-direction:column;gap:4px;font-size:9px}
+    .access-ui .access-simple-table td{padding:8px 4px;font-size:12px}
+    .access-ui .access-simple-table td.access-leaf-cell{padding-left:24px}
+    .access-personal-note{display:flex;margin-left:0}
+    .access-matrix-simple .access-matrix-selection{flex-direction:row;align-items:center}
+}

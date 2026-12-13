@@ -36,7 +36,7 @@ class MixtureWorkflowContextTest extends TestCase
         $nutritionTable = (new Solicitud())->getTable();
         $inspectionTable = (new \App\Models\Oncologicos\InspeccionMezcla())->getTable();
         foreach ([
-            'hospitals' => ['name'], 'clientes' => ['nombre'], 'cliente_hospital' => ['hospital_id', 'cliente_id'],
+            'hospitals' => ['name', 'deleted_at'], 'clientes' => ['nombre'], 'cliente_hospital' => ['hospital_id', 'cliente_id'],
             'users' => ['name', 'hospital_id'], 'solicitud_oncos' => ['hospital_id', 'estado'],
             'mezclas' => ['solicitud_id', 'lote', 'estado'], $nutritionTable => ['user_id', 'lote', 'estado'],
             $inspectionTable => ['mezcla_id'], 'inspeccion_nutricionales' => ['solicitud_id'],

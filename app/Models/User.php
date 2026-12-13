@@ -81,7 +81,7 @@ class User extends Authenticatable
 
     public function hospital()
     {
-        return $this->belongsTo(Hospital::class);
+        return $this->belongsTo(Hospital::class)->withTrashed();
     }
 
     public function institution()

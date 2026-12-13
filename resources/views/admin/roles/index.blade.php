@@ -1,95 +1,55 @@
 <x-admin-layout>
-    @role('Super Admin')
-        <section class="mb-5 rounded-lg border border-slate-100 bg-white p-5 shadow-sm">
-            <div class="mb-4 flex items-center justify-between gap-3">
-                <h1 class="text-2xl font-medium text-slate-800">Usuarios y accesos</h1>
-                <a href="{{ route('admin.users.create') }}"
-                    class="inline-flex items-center rounded-full bg-azul-prodifem px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800">
-                    <i class="fa-solid fa-plus mr-2"></i>Nuevo usuario
-                </a>
-            </div>
-
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm text-slate-600">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-700">
-                        <tr>
-                            <th class="px-4 py-3">ID</th>
-                            <th class="px-4 py-3">Nombre</th>
-                            <th class="px-4 py-3">Usuario</th>
-                            <th class="px-4 py-3">Contrase&ntilde;a</th>
-                            <th class="px-4 py-3">Rol</th>
-                            <th class="px-4 py-3 text-center">Editar usuario</th>
-                            <th class="px-4 py-3 text-center">Cambiar contrase&ntilde;a</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse ($users as $user)
-                            <tr class="border-b border-slate-200 bg-white">
-                                <td class="px-4 py-3 font-medium text-slate-900">{{ $user->id }}</td>
-                                <td class="px-4 py-3">{{ trim($user->name . ' ' . $user->lastname) }}</td>
-                                <td class="px-4 py-3 font-medium text-slate-900">{{ $user->username }}</td>
-                                <td class="px-4 py-3">
-                                    <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-                                        <i class="fa-solid fa-lock mr-1.5"></i>Protegida
-                                    </span>
-                                </td>
-                                <td class="px-4 py-3">{{ $user->roles->pluck('name')->join(', ') ?: 'Sin rol' }}</td>
-                                <td class="px-4 py-3 text-center">
-                                    <x-table-action-link href="{{ route('admin.users.edit', $user) }}" icon="fa-solid fa-user-pen">
-                                        Editar
-                                    </x-table-action-link>
-                                </td>
-                                <td class="px-4 py-3 text-center">
-                                    <x-table-action-link href="{{ route('admin.users.edit', $user) }}#password-section" icon="fa-solid fa-key">
-                                        Cambiar
-                                    </x-table-action-link>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="7" class="px-4 py-8 text-center text-slate-500">No hay usuarios registrados.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    @endrole
-
-    <section class="rounded-lg border border-slate-100 bg-white p-5 shadow-sm">
-        <div class="mb-4 flex items-center justify-between gap-3">
-            <h2 class="text-2xl font-medium text-slate-800">Roles</h2>
-            <a href="{{ route('admin.roles.create') }}"
-                class="inline-flex items-center rounded-full bg-azul-prodifem px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800">
-                <i class="fa-solid fa-plus mr-2"></i>Agregar
-            </a>
-        </div>
-
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm text-slate-600">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-700">
-                    <tr>
-                        <th class="px-6 py-3">ID</th>
-                        <th class="px-6 py-3">Nombre</th>
-                        <th class="px-6 py-3 text-center">Usuarios</th>
-                        <th class="px-6 py-3 text-center">Editar</th>
-                    </tr>
+    @php
+        $access = app(\App\Services\MenuAccess::class);
+        $canManagePermissions = $access->canManage(auth()->user());
+        $canCreatePersonnel = $access->managed(auth()->user()) ? $access->allows(auth()->user(), 'menu.capacitaciones.personal', 'edit') : auth()->user()->can('usuarios');
+    @endphp
+    <section class="users-directory" data-users-directory>
+        <header class="users-directory-header">
+            <div><p class="users-directory-eyebrow">Usuarios y Permisos</p><h1>Usuarios y accesos</h1><p>Consulta los accesos al software y al panel de capacitación registrados en Personal.</p></div>
+            @if ($canCreatePersonnel)
+                <a class="users-directory-primary" href="{{ route('admin.capacitaciones.personal', ['newUser' => 1]) }}">＋ Nuevo usuario</a>
+            @endif
+        </header>
+        <form method="GET" class="users-directory-filters" role="search" aria-label="Buscar usuarios">
+            <label>Nombre o usuario<input type="search" name="q" value="{{ $search }}" placeholder="Buscar por nombre o usuario..." maxlength="255"></label>
+            <label>Central de mezclas<select name="laboratory_id"><option value="">Todas las centrales</option>@foreach ($laboratories as $laboratory)<option value="{{ $laboratory->id }}" @selected($selectedLaboratory?->id === $laboratory->id)>{{ $laboratory->nombre }}</option>@endforeach</select></label>
+            <button type="submit" class="users-directory-primary">Buscar</button><a class="users-directory-button" href="{{ route('admin.roles.index') }}">Limpiar</a>
+        </form>
+        <div class="users-directory-summary"><span><strong>{{ $users->total() }}</strong> usuarios <span id="users-column-filter-summary" role="status" hidden></span></span><span>Los cambios se reflejan también en Personal.</span></div>
+        <div class="users-directory-scroll" tabindex="0" aria-label="Usuarios y credenciales">
+            <table class="users-directory-table" data-column-filter-summary="users-column-filter-summary" data-column-filter-scope="Filtra los usuarios de esta página.">
+                <thead>
+                    <tr><th rowspan="2" scope="col" data-column-filter-columns="0">Personal</th><th colspan="2" scope="colgroup" class="is-software" data-column-filter-columns="1,2">Acceso al software</th><th colspan="2" scope="colgroup" class="is-training" data-column-filter-columns="3,4">Acceso a capacitación</th><th rowspan="2" scope="col" data-column-filter-columns="5">Central</th><th rowspan="2" scope="col" data-column-filter-columns="6">Puestos</th><th rowspan="2" scope="col" data-column-filter-columns="7">Acciones</th></tr>
+                    <tr><th scope="col" class="is-software" data-column-filter-columns="1">Usuario software</th><th scope="col" class="is-software" data-column-filter-columns="2">Contraseña software</th><th scope="col" class="is-training" data-column-filter-columns="3">Usuario capacitación</th><th scope="col" class="is-training" data-column-filter-columns="4">Contraseña capacitación</th></tr>
                 </thead>
                 <tbody>
-                    @foreach ($roles as $rol)
-                        <tr class="border-b border-slate-200 bg-white">
-                            <td class="px-6 py-4 font-medium text-slate-900">{{ $rol->id }}</td>
-                            <td class="px-6 py-4">{{ $rol->name }}</td>
-                            <td class="px-6 py-4 text-center">{{ $rol->users_count }}</td>
-                            <td class="px-6 py-4 text-center">
-                                <x-table-action-link href="{{ route('admin.roles.edit', $rol) }}" icon="fa-solid fa-pen">
-                                    Editar
-                                </x-table-action-link>
-                            </td>
+                    @forelse ($users as $user)
+                        @php
+                            $name = \Illuminate\Support\Str::of(trim($user->name.' '.$user->lastname))->squish()->lower()->title()->toString();
+                            $initials = collect(explode(' ', $name))->filter()->take(2)->map(fn ($part) => mb_substr($part, 0, 1))->join('');
+                        @endphp
+                        <tr data-account-id="{{ $user->id }}">
+                            <td><div class="users-directory-person"><span class="users-directory-avatar">{{ $initials }}</span><div><strong>{{ $name }}</strong><small>ID {{ $user->id }} · {{ $user->is_active ? 'Activo' : 'Inactivo' }}</small></div></div></td>
+                            @include('admin.users.partials.credential-cells', ['personUser' => $user])
+                            <td>{{ $user->personnelProfile?->laboratory?->nombre ?? $user->hospital?->laboratory?->nombre ?? 'Sin central asignada' }}</td>
+                            <td>{{ $user->roles->map(fn ($role) => \App\Support\AdminMenuAccess::roleLabel($role->name))->join(', ') ?: 'Sin puesto asignado' }}</td>
+                            <td>@if ($user->hasRole('Super Admin'))<span class="users-directory-muted">Acceso completo</span>@elseif (auth()->user()->can('permisos'))<a class="users-directory-button" href="{{ route('admin.permissions.index', ['tab' => 'users', 'user' => $user->id]) }}">Ver permisos</a>@else<span class="users-directory-muted">Solo consulta</span>@endif</td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr><td colspan="8" class="users-directory-empty">No se encontraron usuarios con estos filtros.</td></tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
+        <footer class="users-directory-footer">{{ $users->links() }}</footer>
     </section>
+    @if ($canManagePermissions)
+        <details class="users-directory users-directory-positions">
+            <summary>Administrar puestos <span>{{ $roles->count() }}</span></summary>
+            <div class="users-directory-header"><p>Un puesto equivale a un rol. Configura sus accesos desde Permisos.</p><a class="users-directory-button" href="{{ route('admin.roles.create') }}">Agregar puesto</a></div>
+            <div class="users-directory-scroll"><table class="users-directory-table"><thead><tr><th>Puesto</th><th>Usuarios</th><th>Acciones</th></tr></thead><tbody>@foreach ($roles as $role)<tr><td>{{ \App\Support\AdminMenuAccess::roleLabel($role->name) }}</td><td>{{ $role->users_count }}</td><td><a class="users-directory-button" href="{{ route('admin.roles.edit', $role) }}">Editar</a></td></tr>@endforeach</tbody></table></div>
+        </details>
+    @endif
+    @include('admin.capacitaciones.partials.personnel-user-management', ['isSuperAdmin' => false])
 </x-admin-layout>

@@ -128,6 +128,6 @@ class HospitalInstitutionChangeTest extends TestCase
             'username' => 'gestor-prueba',
             'hospital_id' => null,
             'is_active' => true,
-        ]);
+        ])->setRelation('personnelProfile', null);
     }
 }

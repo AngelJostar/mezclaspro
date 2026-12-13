@@ -13,7 +13,7 @@ class AgentAuditData
         if (DB::getDriverName() !== 'sqlite' || DB::connection()->getDatabaseName() !== ':memory:') throw new \RuntimeException('Memory database required.');
         Schema::table('users', fn (Blueprint $t) => $t->unsignedBigInteger('hospital_id')->nullable());
         $tables = [
-            'hospitals' => 'name,laboratory_id', 'cliente_hospital' => 'cliente_id,hospital_id',
+            'hospitals' => 'name,laboratory_id,deleted_at', 'cliente_hospital' => 'cliente_id,hospital_id',
             'medicine_batches' => 'lote,medicine_presentation_id,stock_actual,stock_reservado,caducidad,costo_unitario,is_active,laboratory_id,warehouse_id',
             'medicine_laboratory_stocks' => 'lote,nutrition_medicine_presentation_id,frascos_actuales,caducidad,is_active,laboratory_id,warehouse_id',
             'diluent_presentations' => 'lote,diluent_id,stock_actual,stock_reservado,caducidad,is_active,laboratory_id,warehouse_id',

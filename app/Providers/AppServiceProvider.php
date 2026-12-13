@@ -12,7 +12,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->scoped(\App\Services\MenuAccess::class);
     }
 
     /**
@@ -20,6 +20,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Support\LivewireMenuAccess::boot();
         Validator::extend('mvi_mayor_que_peso', function ($attribute, $value, $parameters, $validator) {
             $peso = $parameters[0];
             return $value > 3.5 * $peso;

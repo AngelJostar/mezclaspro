@@ -94,7 +94,7 @@ class RequestQuotation extends Model
 
     public function hospital(): BelongsTo
     {
-        return $this->belongsTo(Hospital::class);
+        return $this->belongsTo(Hospital::class)->withTrashed();
     }
 
     public function institution(): BelongsTo

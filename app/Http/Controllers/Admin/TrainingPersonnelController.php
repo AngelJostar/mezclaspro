@@ -335,6 +335,11 @@ class TrainingPersonnelController extends Controller
 
                 $personnel->personnelProfile()->save($profile);
                 $this->syncSalesRole($personnel, $positions);
+                $menuAccess = app(\App\Services\MenuAccess::class);
+                if ($menuAccess->available()) {
+                    $menuAccess->authorizeDelegation($request->user(), Role::with('permissions')->whereIn('name', $positions)->get());
+                    $menuAccess->syncPositions($personnel, $positions, $request->user());
+                }
             });
         } catch (\Throwable $exception) {
             if ($cvPath) {
@@ -435,6 +440,8 @@ class TrainingPersonnelController extends Controller
 
         try {
             DB::transaction(function () use ($validated, $request, $cvPath) {
+                $menuAccess = app(\App\Services\MenuAccess::class);
+                $menuOverrides = $menuAccess->validateNewUser($request, $validated['positions']);
                 $trainingAccess = \App\Support\TrainingAccess::selections($validated);
                 $plainPassword = $validated['password'];
                 $lastName = trim($validated['paternal_surname'].' '.($validated['maternal_surname'] ?? ''));
@@ -458,6 +465,8 @@ class TrainingPersonnelController extends Controller
                 ]);
                 $user->syncRoles([$role]);
                 $this->syncSalesRole($user, $validated['positions']);
+                $menuAccess->syncPositions($user, $validated['positions'], $request->user());
+                if ($menuAccess->available()) $menuAccess->save('user', $user->id, $menuOverrides, 0, $request->user(), 'create');
 
                 $user->personnelProfile()->create([
                     'laboratory_id' => $validated['laboratory_id'],
@@ -515,26 +524,7 @@ class TrainingPersonnelController extends Controller
      */
     private function personnelUsersQuery(?int $laboratoryId = null): Builder
     {
-        $query = User::query()
-            ->whereDoesntHave('roles', fn ($roleQuery) => $roleQuery
-                ->whereIn('name', ['Cliente', 'Institucion']));
-
-        if ($laboratoryId) {
-            $query->where(function (Builder $personnelQuery) use ($laboratoryId): void {
-                $personnelQuery
-                    ->whereHas('personnelProfile', fn (Builder $profileQuery) => $profileQuery
-                        ->where('laboratory_id', $laboratoryId))
-                    ->orWhere(function (Builder $fallbackQuery) use ($laboratoryId): void {
-                        $fallbackQuery
-                            ->whereDoesntHave('personnelProfile', fn (Builder $profileQuery) => $profileQuery
-                                ->whereNotNull('laboratory_id'))
-                            ->whereHas('hospital', fn (Builder $hospitalQuery) => $hospitalQuery
-                                ->where('laboratory_id', $laboratoryId));
-                    });
-            });
-        }
-
-        return $query;
+        return \App\Support\PersonnelDirectory::query($laboratoryId);
     }
 
     private function normalizePersonName(?string $name): string

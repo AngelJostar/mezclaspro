@@ -25,7 +25,7 @@
         </div>
     </div>
 
-    <p class="agent-order-help">Arrastra los recuadros para ordenar tus agentes. También puedes usar Alt + flecha izquierda o derecha sobre un agente.</p>
+    <p class="agent-order-help">Marca la estrella para agregar favoritos al principio. Arrastra los recuadros para ordenar cada grupo o usa Alt + flecha izquierda o derecha.</p>
 
     <div class="agent-carousel">
         <button type="button" class="agent-carousel-arrow" @click="move(-1)" :disabled="!previous" disabled
@@ -42,7 +42,8 @@
                 <span class="agent-choice-name">Todos</span>
             </button>
             @foreach ($agents as $agent)
-                <button type="button" class="agent-choice" wire:key="agent-button-{{ $agent->id }}"
+                <div class="agent-choice-wrap" wire:key="agent-button-{{ $agent->id }}" data-agent-order-card="{{ $agent->id }}" data-favorite="{{ $agent->is_favorite ? 'true' : 'false' }}">
+                <button type="button" class="agent-choice"
                     wire:click="selectAgent('{{ $agent->id }}')" data-agent-select="{{ $agent->id }}"
                     data-active="{{ $agent->is_active ? 'true' : 'false' }}"
                     aria-pressed="{{ $selection === (string) $agent->id ? 'true' : 'false' }}"
@@ -54,6 +55,8 @@
                     <span class="agent-choice-icon" aria-hidden="true" wire:ignore x-init="$nextTick(() => window.refreshAgentIcons?.($el))"><i data-agent-icon="bot"></i></span>
                     <span class="agent-choice-name">{{ $agent->name }}</span>
                 </button>
+                @include('livewire.admin.agent-favorite-button', ['favorite' => $agent->is_favorite, 'favoritePlacement' => 'agent-favorite-card'])
+                </div>
             @endforeach
             <button type="button" class="agent-choice agent-create" wire:click="openCreate" aria-haspopup="dialog">
                 <span aria-hidden="true" wire:ignore x-init="$nextTick(() => window.refreshAgentIcons?.($el))"><i data-agent-icon="plus"></i></span>
@@ -72,12 +75,13 @@
     @error('execution')<p class="agent-error" role="alert">{{ $message }}</p>@enderror
     @error('agentConfig')<p class="agent-error" role="alert">{{ $message }}</p>@enderror
     @error('agentOrder')<p class="agent-error" role="alert">{{ $message }}</p>@enderror
+    <p class="agent-error" role="alert" x-show="favoriteError" x-text="favoriteError" x-cloak></p>
     <div id="agent-information" aria-live="polite">
         @if ($selection !== '')
             @forelse ($agents->filter(fn ($agent) => $selection === 'all' || $selection === (string) $agent->id) as $agent)
                 <article class="agent-information" wire:key="agent-information-{{ $agent->id }}" data-agent-information="{{ $agent->id }}">
                     @if (\App\Services\Agents\OperationalAgents::handles($agent))
-                        <livewire:admin.operational-agent-panel :agent-id="$agent->id" :manage-access="true" :key="'operational-agent-'.$agent->id" />
+                        <livewire:admin.operational-agent-panel :agent-id="$agent->id" :manage-access="true" :is-favorite="$agent->is_favorite" :key="'operational-agent-'.$agent->id" />
                     @else
                     @include('livewire.admin.agent-overview')
                     @if ($agent->integration_key === \App\Services\Clinical\ClinicalEvidence::KEY)

@@ -12,10 +12,12 @@ final class AdminMenuAccess
     /** Administrative navigation does not confer the Super Admin role or agent grants. */
     public static function hasFullNavigation(?User $user): bool
     {
+        if (app(\App\Services\MenuAccess::class)->managed($user)) return false;
         if (!$user || (isset($user->is_active) && !$user->is_active)
             || $user->isInstitutionAccount() || $user->hasAnyRole(['Cliente', 'Institucion'])) return false;
 
-        if ($user->hasAnyRole(['Super Admin', 'Admin', 'Responsable sanitario'])) return true;
+        if ($user->hasAnyRole(['Super Admin', 'Admin'])) return true;
+        if ($user->hasRole('Responsable sanitario') && empty($user->personnelProfile?->positions)) return true;
 
         // The first position is the employee's current position; the others are previous positions.
         if (!$user->exists && !$user->relationLoaded('personnelProfile')) return false;
@@ -54,6 +56,10 @@ final class AdminMenuAccess
                 'permission' => 'menu.solicitudes',
                 'label' => 'Solicitudes',
                 'icon' => 'fa-file-medical',
+                'children' => [
+                    ['permission' => 'menu.solicitudes.preparacion', 'label' => 'Preparación'],
+                    ['permission' => 'menu.solicitudes.cotizacion', 'label' => 'Cotización'],
+                ],
             ],
             [
                 'permission' => 'menu.catalogo',
@@ -66,6 +72,9 @@ final class AdminMenuAccess
                     ['permission' => 'menu.catalogo.oncologicos', 'label' => 'Medicamentos oncologicos'],
                     ['permission' => 'menu.catalogo.diluyentes', 'label' => 'Diluyentes'],
                     ['permission' => 'menu.catalogo.listas-oncologicas', 'label' => 'Listas oncologicas'],
+                    ['permission' => 'menu.catalogo.antibioticos', 'label' => 'Medicamentos antibióticos'],
+                    ['permission' => 'menu.catalogo.listas-antibioticos', 'label' => 'Listas de antibióticos'],
+                    ['permission' => 'menu.catalogo.insumos', 'label' => 'Insumos y consumibles'],
                 ],
             ],
             [
@@ -79,6 +88,7 @@ final class AdminMenuAccess
                     ['permission' => 'menu.compras.paid', 'label' => 'Pagadas'],
                     ['permission' => 'menu.compras.pending', 'label' => 'Pendientes de pago'],
                     ['permission' => 'menu.compras.rejected', 'label' => 'Rechazadas'],
+                    ['permission' => 'menu.compras.minimum-stock', 'label' => 'Stock mínimo'],
                     ['permission' => 'menu.proveedores', 'label' => 'Proveedores'],
                 ],
             ],
@@ -86,6 +96,10 @@ final class AdminMenuAccess
                 'permission' => 'menu.distribucion',
                 'label' => 'Distribución',
                 'icon' => 'fa-route',
+                'children' => [
+                    ['permission' => 'menu.distribucion.routes', 'label' => 'Catálogo de rutas'],
+                    ['permission' => 'menu.distribucion.deliveries', 'label' => 'Programación de entregas'],
+                ],
             ],
             [
                 'permission' => 'menu.warehouses',
@@ -137,13 +151,14 @@ final class AdminMenuAccess
             ],
             [
                 'permission' => 'menu.users',
-                'label' => 'Roles y Permisos',
+                'label' => 'Usuarios y Permisos',
                 'icon' => 'fa-user-shield',
                 'children' => [
-                    ['permission' => 'menu.users.roles', 'label' => 'Roles'],
+                    ['permission' => 'menu.users.roles', 'label' => 'Usuarios'],
                     ['permission' => 'menu.users.permissions', 'label' => 'Permisos'],
                 ],
             ],
+            ['permission' => 'menu.agents', 'label' => 'Centro de agentes', 'icon' => 'fa-robot'],
         ];
     }
 
@@ -235,6 +250,7 @@ final class AdminMenuAccess
             'menu.catalogo.listas-oncologicas' => ['medicamentos_oncologicos'],
             'menu.compras' => ['oncologicos_laboratory_index'],
             'menu.proveedores' => ['oncologicos_laboratory_index'],
+            'menu.catalogo.insumos' => ['oncologicos_laboratory_create', 'oncologicos_laboratory_edit', 'oncologicos_laboratory_update', 'oncologicos_laboratory_store'],
             'menu.distribucion' => ['laboratorios'],
             'menu.warehouses' => [
                 'laboratorios',
@@ -249,7 +265,7 @@ final class AdminMenuAccess
             ],
             'menu.instituciones.hospitals' => ['hospitales'],
             'menu.capacitaciones.personal' => ['usuarios'],
-            'menu.users.roles' => ['roles'],
+            'menu.users.roles' => ['roles', 'usuarios'],
             'menu.users.permissions' => ['permisos'],
         ];
 
@@ -282,6 +298,7 @@ final class AdminMenuAccess
 
     public static function allows(?User $user, string $permission, bool $legacyAccess = true): bool
     {
+        if (app(\App\Services\MenuAccess::class)->managed($user)) return app(\App\Services\MenuAccess::class)->allows($user, $permission, 'visible');
         if (! $user) {
             return false;
         }
@@ -316,9 +333,10 @@ final class AdminMenuAccess
     {
         $routeName = (string) $request->route()?->getName();
 
-        if ($routeName === 'admin.dashboard' || str_starts_with($routeName, 'admin.agents.')) {
+        if ($routeName === 'admin.dashboard') {
             return null;
         }
+        if (str_starts_with($routeName, 'admin.agents.')) return 'menu.agents';
 
         if (str_starts_with($routeName, 'admin.instituciones.billing.')) {
             $routeName = str_ends_with($routeName, '.legacy') ? substr($routeName, 0, -7) : $routeName;
@@ -348,7 +366,7 @@ final class AdminMenuAccess
         }
 
         if ($routeName === 'admin.purchases.minimum-stock' || str_starts_with($routeName, 'admin.purchases.minimum-stock.')) {
-            return 'menu.compras';
+            return 'menu.compras.minimum-stock';
         }
 
         if ($routeName === 'admin.purchases.create'
@@ -369,7 +387,7 @@ final class AdminMenuAccess
         }
 
         if (str_starts_with($routeName, 'admin.distribution.')) {
-            return 'menu.distribucion';
+            return str_starts_with($routeName, 'admin.distribution.deliveries.') ? 'menu.distribucion.deliveries' : 'menu.distribucion.routes';
         }
 
         if (str_starts_with($routeName, 'admin.solicitudes.')
@@ -378,12 +396,15 @@ final class AdminMenuAccess
             || str_starts_with($routeName, 'admin.oncologicos.solicitudes.')
             || str_starts_with($routeName, 'admin.antibioticos.solicitudes.')
             || str_starts_with($routeName, 'admin.oncologicos.mezclas.')) {
-            return 'menu.solicitudes';
+            return str_starts_with($routeName, 'admin.solicitudes.cotizacion.') ? 'menu.solicitudes.cotizacion' : 'menu.solicitudes.preparacion';
         }
 
         if (str_starts_with($routeName, 'admin.catalogo-listas.')) {
-            return 'menu.catalogo';
+            $category = $request->route('category');
+            if (!$category || $category === 'todos') return 'menu.catalogo';
+            return self::catalogPermission($category, str_contains($routeName, 'lists.'));
         }
+        if (str_starts_with($routeName, 'admin.consumables.')) return 'menu.catalogo.insumos';
 
         if (str_starts_with($routeName, 'admin.nutricionales.medicines.')) {
             return 'menu.catalogo.nutricionales';
@@ -438,6 +459,7 @@ final class AdminMenuAccess
             return match ($routeName) {
                 'admin.capacitaciones.alumnos', 'admin.capacitaciones.alumnos.conclude', 'admin.capacitaciones.alumnos.assign' => 'menu.capacitaciones.alumnos',
                 'admin.capacitaciones.personal',
+                'admin.capacitaciones.personal.access-preview',
                 'admin.capacitaciones.personal.edit',
                 'admin.capacitaciones.personal.update',
                 'admin.capacitaciones.personal.programs',
@@ -461,6 +483,14 @@ final class AdminMenuAccess
             'admin.users.role-access.update',
             'admin.users.status.update',
         ], true)) {
+            // Both tables edit the same account. Either authorized editor may save it.
+            if (in_array($routeName, ['admin.users.username.update', 'admin.users.password.update',
+                'admin.users.training-username.update', 'admin.users.training-password.update'], true)) {
+                $access = app(\App\Services\MenuAccess::class);
+                if ($access->managed($request->user()) && $access->allows($request->user(), 'menu.users.roles', 'edit')) {
+                    return 'menu.users.roles';
+                }
+            }
             return 'menu.capacitaciones.personal';
         }
 
@@ -477,5 +507,17 @@ final class AdminMenuAccess
         }
 
         return '__deny__';
+    }
+
+    public static function catalogPermission(string $category, bool $lists = false): string
+    {
+        if ($category === 'insumos' || $category === 'consumibles') return 'menu.catalogo.insumos';
+        if ($lists) return match ($category) {
+            'oncologicos' => 'menu.catalogo.listas-oncologicas',
+            'nutricionales' => 'menu.catalogo.listas-nutricionales',
+            'antibioticos' => 'menu.catalogo.listas-antibioticos',
+            default => '__deny__',
+        };
+        return 'menu.catalogo.'.$category;
     }
 }

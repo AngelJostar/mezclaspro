@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Livewire\Admin\AgentCenter;
 use App\Models\AiAgent;
 use App\Models\User;
+use App\Services\Agents\AgentOrder;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\Fixtures\AgentCenter as AgentFixture;
@@ -27,6 +29,60 @@ class AgentCenterTest extends TestCase
     {
         parent::setUp();
         AgentFixture::seed();
+    }
+
+    public function test_favorites_persist_per_user_without_changing_agent_or_selection(): void
+    {
+        $first = AiAgent::create(['name' => 'Primero']);
+        $favorite = AiAgent::create(['name' => 'Segundo', 'instructions' => 'Consultar solamente']);
+        $original = $favorite->fresh()->getAttributes();
+        $component = Livewire::test(AgentCenter::class)->call('selectAgent', (string) $first->id)
+            ->call('setAgentFavorite', $favorite->id, true)->assertHasNoErrors()
+            ->call('setAgentFavorite', $favorite->id, true)
+            ->assertSet('selection', (string) $first->id);
+
+        $this->assertSame(1, DB::table('ai_agent_user_favorites')->count());
+        $this->assertSame([$favorite->id, $first->id], AgentOrder::agents(auth()->user())->pluck('id')->all());
+        $this->assertSame($original, $favorite->fresh()->getAttributes());
+        Livewire::test(AgentCenter::class)->assertSeeInOrder([$favorite->name, $first->name]);
+        $other = User::forceCreate(['name' => 'Otro superadministrador']);
+        $other->assignRole('Super Admin');
+        $this->assertSame([$first->id, $favorite->id], AgentOrder::agents($other)->pluck('id')->all());
+        $this->assertFalse(AgentOrder::agents($other)->last()->is_favorite);
+
+        $component->call('setAgentFavorite', $favorite->id, false)
+            ->call('setAgentFavorite', $favorite->id, false)->assertSet('selection', (string) $first->id);
+        $this->assertSame(0, DB::table('ai_agent_user_favorites')->count());
+        $this->assertSame([$first->id, $favorite->id], AgentOrder::agents(auth()->user())->pluck('id')->all());
+    }
+
+    public function test_favorites_stay_first_and_keep_the_users_manual_order(): void
+    {
+        $agents = collect(['Uno', 'Dos', 'Tres', 'Cuatro'])->map(fn ($name) => AiAgent::create(['name' => $name]));
+        [$one, $two, $three, $four] = $agents->all();
+        $component = Livewire::test(AgentCenter::class)
+            ->call('reorderAgents', [$four->id, $three->id, $two->id, $one->id])
+            ->call('setAgentFavorite', $one->id, true)->call('setAgentFavorite', $three->id, true);
+        $this->assertSame([$three->id, $one->id, $four->id, $two->id], AgentOrder::agents(auth()->user())->pluck('id')->all());
+        $component->call('reorderAgents', [$four->id, $one->id, $three->id, $two->id]);
+        $this->assertSame([$one->id, $three->id, $four->id, $two->id], AgentOrder::agents(auth()->user())->pluck('id')->all());
+        $component->call('setAgentFavorite', $one->id, false);
+        $this->assertSame([$three->id, $four->id, $one->id, $two->id], AgentOrder::agents(auth()->user())->pluck('id')->all());
+    }
+
+    public function test_favorites_require_super_admin_on_every_request(): void
+    {
+        $agent = AiAgent::create(['name' => 'Auditoria']);
+        $component = Livewire::test(AgentCenter::class);
+        $this->actingAs(User::forceCreate(['name' => 'Sin permiso']));
+        $component->call('setAgentFavorite', $agent->id, true)->assertForbidden();
+        $this->assertSame(0, DB::table('ai_agent_user_favorites')->count());
+    }
+
+    public function test_favoriting_a_missing_agent_is_not_found(): void
+    {
+        $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        Livewire::test(AgentCenter::class)->call('setAgentFavorite', 999, true);
     }
 
     public function test_create_persists_an_agent_and_selects_its_information(): void

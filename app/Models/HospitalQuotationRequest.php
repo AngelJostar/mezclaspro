@@ -10,7 +10,7 @@ class HospitalQuotationRequest extends Model
     protected $casts = ['items' => 'array', 'capture_data' => 'array'];
     protected $hidden = ['attachment_path', 'submission_key'];
 
-    public function hospital() { return $this->belongsTo(Hospital::class); }
+    public function hospital() { return $this->belongsTo(Hospital::class)->withTrashed(); }
     public function seller() { return $this->belongsTo(User::class, 'seller_id'); }
     public function quotation() { return $this->belongsTo(RequestQuotation::class, 'quotation_id'); }
 

@@ -27,6 +27,7 @@ class HospitalUtmCoordinatesTest extends TestCase
         });
 
         Schema::create('hospitals', function (Blueprint $table) {
+            $table->softDeletes();
             $table->id();
             $table->string('name');
             $table->string('adress')->nullable();

@@ -2,8 +2,17 @@ import { createIcons, ExternalLink } from 'lucide';
 
 function initializeHospitalEditor() {
     const form = document.querySelector('[data-hospital-edit-form]');
-    if (!form || form.dataset.ready) return;
-    form.dataset.ready = 'true';
+    if (!form || form.dataset.hospitalEditorReady) return;
+    form.dataset.hospitalEditorReady = 'true';
+    const dialog = document.querySelector('[data-hospital-edit-dialog]');
+    if (dialog) {
+        document.documentElement.classList.add('hospital-edit-open');
+        dialog.showModal();
+        dialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            if (!form.querySelector('[data-hospital-general-save]')?.disabled) location.assign(dialog.dataset.closeUrl);
+        });
+    }
     createIcons({ icons: { ExternalLink }, nameAttr: 'data-hospital-icon', root: form });
 
     const active = form.querySelector('#hospital_is_active');

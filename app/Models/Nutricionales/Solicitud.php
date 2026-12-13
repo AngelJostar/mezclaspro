@@ -43,7 +43,7 @@ class Solicitud extends Model
 
     public function hospital()
     {
-        return $this->belongsTo(\App\Models\Hospital::class);
+        return $this->belongsTo(\App\Models\Hospital::class)->withTrashed();
     }
 
     public function getHospitalIdAttribute($value)

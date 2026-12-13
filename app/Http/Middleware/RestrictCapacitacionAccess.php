@@ -22,6 +22,7 @@ class RestrictCapacitacionAccess
         }
 
         $usesTrainingCredentials = $request->session()->get('access_context') === 'training';
+        if (!$usesTrainingCredentials && app(\App\Services\MenuAccess::class)->managed($user)) return $next($request);
 
         if (!$usesTrainingCredentials && \App\Support\AdminMenuAccess::hasFullNavigation($user)) return $next($request);
 

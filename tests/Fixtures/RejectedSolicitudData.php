@@ -15,6 +15,7 @@ final class RejectedSolicitudData
         }
 
         Schema::create('hospitals', function (Blueprint $table) {
+            $table->softDeletes();
             $table->id();
             $table->string('name');
             $table->boolean('access_is_active')->default(true);

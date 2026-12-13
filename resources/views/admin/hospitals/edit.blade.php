@@ -1,14 +1,23 @@
-<x-admin-layout>
-    <div class="hospital-edit-heading">
-        <h1>Editar Hospital</h1>
-    </div>
+@php($embedded = request()->boolean('hospital_popup'))
+<x-dynamic-component :component="$embedded ? 'hospital-form-layout' : 'admin-layout'">
+    @unless ($embedded)
+        <dialog class="hospital-standalone-edit-dialog" data-hospital-edit-dialog
+            data-close-url="{{ route('admin.hospitals.index') }}" aria-labelledby="hospital-edit-title">
+            <header class="hospital-edit-heading">
+                <h1 id="hospital-edit-title">Editar hospital</h1>
+                <a href="{{ route('admin.hospitals.index') }}" class="hospital-edit-close" data-hospital-form-close
+                    aria-label="Cerrar edición del hospital" title="Cerrar">&times;</a>
+            </header>
+    @endunless
+    <div class="hospital-edit-content">
 
     <form action="{{ route('admin.hospitals.update', $hospital) }}" method="POST"
-        class="hospital-edit-form" data-hospital-edit-form>
+        class="hospital-edit-form" data-hospital-edit-form data-hospital-general-form aria-label="Edición del hospital">
         @csrf
         @method('PUT')
 
         <x-validation-errors class="mb-4" />
+        <p class="hospital-edit-error" data-hospital-general-errors role="alert" hidden></p>
 
         <div class="hospital-edit-grid hospital-edit-general">
             <div class="hospital-edit-field">
@@ -122,15 +131,26 @@
         </section>
 
         <div class="hospital-edit-actions">
-            <button type="submit">Actualizar hospital</button>
+            <a href="{{ route('admin.hospitals.index') }}" data-hospital-form-close>Cerrar</a>
+            <button type="submit" data-hospital-general-save>Actualizar hospital</button>
         </div>
     </form>
     @include('admin.hospitals.partials.address-dialog')
+    </div>
+    @unless ($embedded)</dialog>@endunless
 
     @push('css')
         <style>
-            .hospital-edit-heading { margin: 0 0 18px; }
+            .hospital-standalone-edit-dialog { width:min(1440px, calc(100vw - 32px)); max-width:none; max-height:calc(100dvh - 32px); margin:auto; padding:0; border:1px solid #dbe1ee; border-radius:12px; color:#172b4d; background:#fff; box-shadow:0 20px 60px #17255440; overflow:hidden; }
+            .hospital-standalone-edit-dialog[open] { display:flex; flex-direction:column; }
+            .hospital-standalone-edit-dialog::backdrop { background:#16204780; }
+            html.hospital-edit-open { overflow:hidden; }
+            .hospital-edit-heading { display:flex; align-items:center; justify-content:space-between; flex:none; gap:16px; margin:0; padding:18px 22px; border-bottom:1px solid #dbe1ee; }
             .hospital-edit-heading h1 { margin: 0; font-size: 22px; font-weight: 600; color: #172b4d; }
+            .hospital-edit-close { display:grid; place-items:center; flex:none; width:36px; height:36px; border:1px solid #cbd5e1; border-radius:6px; font-size:28px; line-height:1; }
+            .hospital-edit-content { min-height:0; overflow-y:auto; padding:20px; }
+            .hospital-edit-error { margin-bottom:16px; padding:12px; border:1px solid #fecaca; border-radius:6px; color:#991b1b; background:#fef2f2; }
+            .hospital-edit-error[hidden] { display:none; }
             .hospital-edit-form { padding: 0; }
             .hospital-edit-grid { display: grid; gap: 16px 20px; }
             .hospital-edit-general { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 190px; }
@@ -174,7 +194,10 @@
             .hospital-edit-lists { margin-top: 18px; padding-top: 14px; border-top: 1px solid #cbd5e1; }
             .hospital-edit-lists h2 { margin: 0 0 12px; color: #172b4d; font-size: 15px; font-weight: 600; }
             .hospital-edit-lists .hospital-edit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-            .hospital-edit-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+            .hospital-edit-actions { display: flex; flex-wrap:wrap; justify-content: flex-end; gap:12px; margin-top: 18px; }
+            .hospital-edit-actions a { display:inline-flex; align-items:center; min-height:36px; padding:8px 16px; border:1px solid #cbd5e1; border-radius:5px; color:#304583; background:#fff; font-size:13px; font-weight:600; }
+            .hospital-edit-actions a:hover,.hospital-edit-close:hover { background:#f1f5f9; }
+            .hospital-edit-actions button:disabled { opacity:.5; cursor:wait; }
             .hospital-edit-actions button { min-height: 36px; padding: 8px 16px; border: 1px solid #304583; border-radius: 5px; color: #fff; background: #304583; font-size: 13px; font-weight: 600; line-height: 18px; }
             .hospital-edit-actions button:hover { background: #243569; }
             .hospital-edit-actions button:focus-visible, .hospital-edit-map a:focus-visible { outline: 2px solid #3765b6; outline-offset: 3px; }
@@ -184,10 +207,12 @@
                 .hospital-edit-address { grid-column: 1 / -1; }
             }
             @media (max-width: 600px) {
+                .hospital-standalone-edit-dialog { width:calc(100vw - 12px); max-height:calc(100dvh - 12px); }
+                .hospital-edit-heading,.hospital-edit-content { padding:14px; }
                 .hospital-edit-general, .hospital-edit-location, .hospital-edit-lists .hospital-edit-grid { grid-template-columns: minmax(0, 1fr); }
                 .hospital-edit-grid { gap: 14px; }
                 .hospital-edit-state-controls { justify-content: flex-start; }
             }
         </style>
     @endpush
-</x-admin-layout>
+</x-dynamic-component>

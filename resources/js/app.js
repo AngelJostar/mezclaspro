@@ -1,4 +1,7 @@
 import './bootstrap';
+import './menu-access';
+import '../css/users-directory.css';
+import './personnel-access-wizard';
 import './hospital-tools';
 import './catalog-product-status';
 import './catalog-barcode-editor';
@@ -10,6 +13,7 @@ import './corporate-header';
 import './personnel-editor';
 import './personnel-table-icons';
 import './hospital-editor';
+import './hospital-delete';
 import './hospital-field-editor';
 import './hospital-address';
 import './hospital-general-editor';

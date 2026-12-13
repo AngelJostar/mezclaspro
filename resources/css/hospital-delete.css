@@ -1,0 +1,18 @@
+.hospital-delete-trigger { border:1px solid #dc2626; border-radius:999px; background:#fff; color:#b91c1c; padding:6px 12px; font-size:12px; font-weight:600; }
+.hospital-delete-trigger:hover { background:#fef2f2; }
+.hospital-delete-dialog { width:min(520px,calc(100vw - 32px)); max-width:none; max-height:calc(100dvh - 32px); margin:auto; padding:0; border:1px solid #dbe1ee; border-radius:12px; color:#25345c; background:#fff; box-shadow:0 20px 60px #17255440; }
+.hospital-delete-dialog::backdrop { background:#16204780; }
+.hospital-delete-dialog header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 22px; border-bottom:1px solid #dbe1ee; }
+.hospital-delete-dialog h2 { font-size:20px; font-weight:600; }
+.hospital-delete-close { width:36px; height:36px; flex:none; border:1px solid #cbd5e1; border-radius:6px; font-size:28px; line-height:1; }
+.hospital-delete-body { padding:22px; font-size:14px; line-height:1.6; overflow-wrap:anywhere; }
+.hospital-delete-body p + p { margin-top:12px; }
+.hospital-delete-body p:nth-child(2) { color:#61738c; font-size:13px; }
+.hospital-delete-error { padding:12px; border:1px solid #fecaca; border-radius:6px; background:#fef2f2; color:#991b1b; }
+.hospital-delete-dialog [hidden] { display:none !important; }
+.hospital-delete-dialog footer { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:12px; padding:16px 22px; border-top:1px solid #dbe1ee; }
+.hospital-delete-dialog footer button { border:1px solid #cbd5e1; border-radius:6px; min-height:38px; padding:8px 14px; font-size:13px; font-weight:600; }
+.hospital-delete-dialog [data-hospital-delete-confirm] { background:#b91c1c; border-color:#b91c1c; color:#fff; }
+.hospital-delete-dialog button:disabled { opacity:.5; cursor:wait; }
+.hospital-delete-dialog button:focus-visible,.hospital-delete-trigger:focus-visible { outline:2px solid #3765b6; outline-offset:3px; }
+html.hospital-delete-open { overflow:hidden; }

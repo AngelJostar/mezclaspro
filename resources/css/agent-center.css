@@ -85,6 +85,14 @@
 .agent-carousel-track { display: flex; flex: 1; min-width: 0; align-items: stretch; gap: 8px; overflow-x: auto; padding: 20px 2px 10px; scroll-snap-type: x proximity; }
 .agent-choice { display: grid; flex: 0 0 96px; grid-template-rows: 24px 42px; align-items: center; justify-items: center; align-content: center; gap: 6px; width: 96px; height: 96px; padding: 6px; border: 1px solid #dce3ed; border-radius: 4px; background: #fff; color: #172b4d; text-align: center; font-size: 11px; line-height: 14px; font-weight: 600; scroll-snap-align: start; }
 .agent-choice:hover { border-color: #94a3b8; }
+.agent-choice-wrap { position:relative; flex:0 0 96px; width:96px; scroll-snap-align:start; }
+.agent-favorite-toggle { display:inline-flex; align-items:center; justify-content:center; flex:none; width:34px; height:34px; border:1px solid #d4dfed; border-radius:50%; background:#fff; color:#64748b; cursor:pointer; }
+.agent-favorite-toggle:hover { background:#fffbeb; border-color:#d97706; color:#b45309; }
+.agent-favorite-toggle[aria-pressed="true"] { background:#fffbeb; border-color:#f0c66a; color:#b45309; }
+.agent-favorite-toggle[aria-pressed="true"] svg { fill:#facc15; }
+.agent-favorite-toggle:disabled { opacity:.5; cursor:wait; }
+.agent-favorite-toggle.agent-favorite-card { position:absolute; top:-19px; right:0; width:26px; height:26px; z-index:1; }
+.agent-favorite-card svg { width:16px; height:16px; }
 .agent-choice[aria-pressed="true"] { border-color: #06b6d4; background: #ecfeff; color: #155e75; }
 .agent-choice-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #f1f5f9; }
 .agent-choice svg { width: 16px; height: 16px; }
@@ -168,6 +176,61 @@
 .agent-criteria dd { overflow-wrap: anywhere; }
 .agent-muted { color: #64748b; font-size: 12px; line-height: 1.6; }
 .agent-run-history { border-top: 1px solid #e5e7eb; padding-top: 12px; }
+.agent-purchases-link { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:16px 0; padding:16px; border:1px solid #dce3ed; border-radius:8px; background:#f8fbff; }
+.agent-purchases-link h4 { font-size:14px; font-weight:600; }
+.agent-purchases-link p,.agent-purchases-modal .agent-modal-header p { margin-top:4px; font-size:12px; color:#61738c; }
+.agent-purchases-link > button { min-width:72px; flex:none; background:#39377c; color:#fff; border-color:#39377c; }
+.agent-purchases-overlay { padding:24px; background:rgb(15 23 42 / 52%); }
+.agent-modal.agent-purchases-modal { max-width:1520px; max-height:calc(100dvh - 48px); border:1px solid #e2e8f0; border-radius:16px; box-shadow:0 24px 80px rgb(15 23 42 / 25%); }
+.agent-purchases-modal .agent-purchases-heading { padding:24px 28px; gap:16px; border-bottom:0; }
+.agent-purchases-icon { display:inline-flex; align-items:center; justify-content:center; width:48px; height:48px; flex:none; border-radius:12px; color:#0f766e; background:#e9f7f5; }
+.agent-purchases-icon svg { width:25px; height:25px; }
+.agent-purchases-title { flex:1; min-width:0; }
+.agent-purchases-eyebrow { display:block; margin-bottom:4px; color:#64748b; text-transform:uppercase; letter-spacing:.09em; font-size:10px; font-weight:600; }
+.agent-purchases-modal .agent-purchases-heading h3 { font-size:22px; line-height:1.3; color:#172b4d; }
+.agent-purchases-modal .agent-edit { flex:none; width:36px; height:36px; border-radius:8px; }
+.agent-purchases-summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; flex:none; margin:0 28px 18px; padding:12px 16px; background:#f5f8fc; border:1px solid #e5ebf3; border-radius:8px; color:#61738c; font-size:12px; }
+.agent-purchases-summary strong { margin-right:5px; font-size:18px; color:#172b4d; font-variant-numeric:tabular-nums; }
+.agent-purchases-help { display:flex; align-items:flex-start; gap:8px; flex:none; padding:14px 28px; font-size:12px; line-height:1.6; color:#61738c; }
+.agent-purchases-help > span { color:#0f766e; }
+.agent-purchases-table-wrap { min-height:68px; overflow:auto; margin:0 28px; border:1px solid #dce3ed; border-radius:8px; scrollbar-color:#a6b2c6 #f1f5f9; scrollbar-width:auto; }
+.agent-purchases-table-wrap:focus-visible { outline:2px solid #0f766e; outline-offset:3px; }
+.agent-purchases-table { width:100%; min-width:1280px; border-collapse:separate; border-spacing:0; font-size:12px; text-align:left; line-height:1.6; }
+.agent-purchases-table th { position:sticky; top:0; z-index:1; background:#f0f4fa; color:#42546e; font-size:11px; font-weight:600; }
+.agent-purchases-table th,.agent-purchases-table td { padding:15px 16px; border-bottom:1px solid #e5e7eb; vertical-align:middle; }
+.agent-purchases-table tbody tr:nth-child(even) { background:#fbfcfe; }
+.agent-purchases-table tbody tr:last-child td { border-bottom:0; }
+.agent-purchases-table tbody tr:hover { background:#f0f8f8; }
+.agent-purchases-table .agent-purchase-number { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.agent-purchase-date { white-space:nowrap; }
+.agent-purchase-description { min-width:250px; max-width:400px; overflow-wrap:anywhere; white-space:pre-line; color:#172b4d; font-weight:500; }
+.agent-purchase-description small { display:block; margin-top:6px; color:#61738c; }
+.agent-purchase-folio { color:#343b7c; font-weight:600; white-space:nowrap; }
+.agent-purchase-total { font-weight:600; color:#172b4d; background:rgb(231 240 249 / 25%); }
+.agent-purchase-status { display:inline-flex; padding:4px 9px; border:1px solid #e2e8f0; border-radius:999px; font-size:10px; line-height:1.5; color:#52627a; background:#f1f5f9; white-space:nowrap; }
+.agent-purchase-status[data-status="enviada"],.agent-purchase-status[data-status="recibida"] { color:#0f766e; background:#ecfdf5; border-color:#cceee2; }
+.agent-purchase-status[data-status="pendiente_revision"] { color:#92400e; background:#fffbeb; border-color:#fde7b4; }
+.agent-purchase-status[data-status="cancelada"] { color:#9f3547; background:#fff1f2; border-color:#ffe0e4; }
+.agent-purchases-empty { padding:32px 24px; text-align:center; overflow:auto; }
+.agent-purchases-empty .agent-purchases-icon { width:60px; height:60px; margin-bottom:14px; border-radius:50%; }
+.agent-purchases-empty h4 { font-weight:600; font-size:16px; color:#172b4d; }
+.agent-purchases-empty p { margin-top:6px; color:#64748b; font-size:13px; line-height:1.6; }
+.agent-purchases-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; flex:none; padding:16px 28px; font-size:12px; border-top:1px solid #e5eaf2; background:#fbfcfe; color:#61738c; }
+.agent-purchases-footer nav { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.agent-purchases-footer .agent-purchases-close { min-width:100px; min-height:40px; margin-left:auto; border-radius:8px; color:#fff; background:#39377c; border-color:#39377c; }
+.agent-purchases-footer .agent-purchases-close:hover { background:#282659; }
+@media(max-width:640px) {
+    .agent-purchases-overlay { padding:8px; }
+    .agent-modal.agent-purchases-modal { max-height:calc(100dvh - 16px); border-radius:12px; }
+    .agent-purchases-modal .agent-purchases-heading { padding:18px 16px; gap:10px; }
+    .agent-purchases-heading > .agent-purchases-icon { display:none; }
+    .agent-purchases-modal .agent-purchases-heading h3 { font-size:20px; }
+    .agent-purchases-summary { margin:0 16px 12px; }
+    .agent-purchases-table-wrap { margin:0 16px; }
+    .agent-purchases-help,.agent-purchases-footer { padding:12px 16px; }
+    .agent-purchases-footer nav { order:3; width:100%; justify-content:space-between; }
+    .agent-purchases-empty { padding:24px 16px; }
+}
 .agent-center summary { cursor: pointer; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .agent-run, .agent-finding { border-bottom: 1px solid #e5e7eb; padding: 10px 0; }
 .agent-run-content { font-size: 13px; line-height: 1.6; padding: 8px 0; overflow-wrap: anywhere; }
@@ -250,7 +313,7 @@
         @media(max-width:600px) { .agent-overview .overview-title { align-items:flex-start; flex-direction:column; } .agent-overview h3 { font-size:22px; } .agent-overview .overview-summary,.agent-overview .overview-methods { grid-template-columns:1fr; } .agent-overview .overview-card-heading { flex-wrap:wrap; } }
 .agent-order-help { color:#657995; font-size:12px; margin:8px 0 0; }
 .agent-choice[data-agent-select] { cursor:grab; touch-action:pan-y; user-select:none; }
-.agent-choice.agent-dragging { cursor:grabbing; opacity:.6; outline:2px dashed #2479dc; outline-offset:3px; }
+.agent-choice-wrap.agent-dragging .agent-choice { cursor:grabbing; opacity:.6; outline:2px dashed #2479dc; outline-offset:3px; }
 .operational-agent { display:grid; gap:18px; min-width:0; }
 .operational-agent .agent-save,.operational-agent .agent-cancel { display:inline-flex; align-items:center; justify-content:center; border-radius:7px; padding:10px 16px; font-size:13px; font-weight:600; }
 .operational-agent .agent-save:disabled { opacity:.5; cursor:not-allowed; }

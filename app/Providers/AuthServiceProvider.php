@@ -26,6 +26,8 @@ class AuthServiceProvider extends ServiceProvider
             if ($user->isInstitutionAccount()) {
                 return in_array($ability, \App\Support\InstitutionPortal::PERMISSIONS, true);
             }
+            $decision = app(\App\Services\MenuAccess::class)->legacyGrant($user, $ability);
+            if ($decision !== null) return $decision;
             if (request()->isMethodSafe()
                 && in_array($ability, \App\Support\AdminMenuAccess::navigationPermissionNames(), true)
                 && \App\Support\AdminMenuAccess::hasFullNavigation($user)) return true;

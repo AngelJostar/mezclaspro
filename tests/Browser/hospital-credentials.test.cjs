@@ -14,8 +14,7 @@ test('hospital credentials remain visible while table filtering and horizontal s
     const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
     try {
         for (const role of ['super', 'manager']) {
-            const fixture = JSON.parse(execFileSync('php', ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3',
-                'tests/Browser/fixtures/hospital-credentials.php', role], { cwd: root, encoding: 'utf8' }));
+            const fixture = JSON.parse(execFileSync('php', ['tests/Browser/fixtures/hospital-credentials.php', role], { cwd: root, encoding: 'utf8' }));
             for (const width of [1366, 390]) {
                 const page = await browser.newPage({ viewport: { width, height: 850 } });
                 page.setDefaultTimeout(15000);
@@ -44,7 +43,7 @@ test('hospital credentials remain visible while table filtering and horizontal s
                     throw new Error(`${error.message}\n${[...errors, ...failedRequests].join('\n')}`);
                 }
                 const headers = page.locator('#hospitalsTable thead th');
-                assert.equal(await headers.count(), role === 'super' ? 8 : 7);
+                assert.equal(await headers.count(), role === 'super' ? 9 : 8);
                 assert.equal(await page.locator('.js-hospital-column-filter').count(), 5);
                 const search = page.locator('.dt-search input');
                 await search.fill('Hospital Uno');

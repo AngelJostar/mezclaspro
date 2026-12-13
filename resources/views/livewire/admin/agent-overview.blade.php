@@ -12,6 +12,7 @@
     <header class="overview-title">
         <h3>{{ $agent->name }}</h3>
         <div class="overview-state">
+            @include('livewire.admin.agent-favorite-button', ['favorite' => $agent->is_favorite, 'favoritePlacement' => ''])
             <span class="overview-badge" data-active="{{ $agent->is_active ? 'true' : 'false' }}"><i class="agent-state-dot" data-active="{{ $agent->is_active ? 'true' : 'false' }}" aria-hidden="true"></i>{{ $agent->is_active ? 'Activo' : 'Inactivo' }}</span>
             <button type="button" class="agent-switch" role="switch" aria-checked="{{ $agent->is_active ? 'true' : 'false' }}" aria-label="Estado de {{ $agent->name }}" wire:click="setAgentActive({{ $agent->id }}, {{ $agent->is_active ? 'false' : 'true' }})" wire:loading.attr="disabled" wire:target="setAgentActive">
                 <span class="agent-switch-text" aria-hidden="true">{{ $agent->is_active ? 'ON' : 'OFF' }}</span><span class="agent-switch-thumb" aria-hidden="true"></span>
