@@ -1,9 +1,10 @@
 @php
     $isPurchasePopup = request()->routeIs('admin.oncologicos.laboratory.purchase-orders.create') && request()->boolean('purchase_popup');
     $isRequestCreationPopup = request()->routeIs('admin.nutricionales.solicitudes.create', 'admin.oncologicos.solicitudes.create') && request()->boolean('request_popup');
-    $isWorkflowPage = $isPurchasePopup || $isRequestCreationPopup || (request()->routeIs('admin.oncologicos.mezclas.edit', 'admin.nutricionales.solicitudes.edit', 'admin.solicitudes.ajustes.show')
+    $isNutritionDetailPopup = request()->routeIs('admin.nutricionales.solicitudes.show') && request()->boolean('detail_popup');
+    $isWorkflowPage = $isPurchasePopup || $isRequestCreationPopup || $isNutritionDetailPopup || (request()->routeIs('admin.oncologicos.mezclas.edit', 'admin.nutricionales.solicitudes.edit', 'admin.solicitudes.ajustes.show')
         && (request()->boolean('approval_popup') || request()->boolean('dispensing_popup')));
-    $workflowCompleted = $isWorkflowPage && !$isPurchasePopup && !$isRequestCreationPopup && (session('approval_popup_done') || session('dispensing_popup_done'));
+    $workflowCompleted = $isWorkflowPage && !$isPurchasePopup && !$isRequestCreationPopup && !$isNutritionDetailPopup && (session('approval_popup_done') || session('dispensing_popup_done'));
     $workflowPageConfig = [
         'embedded' => $isWorkflowPage,
         'requestCreation' => $isRequestCreationPopup,
@@ -61,9 +62,11 @@
         @include('layouts.includes.admin.aside')
     @endunless
 
-    <main @class(['admin-page', 'sm:ml-44' => ! $isWorkflowPage, 'workflow-page' => $isWorkflowPage, 'purchase-popup-page' => $isPurchasePopup, 'request-creation-page' => $isRequestCreationPopup])>
+    <main @class(['admin-page', 'sm:ml-44' => ! $isWorkflowPage, 'workflow-page' => $isWorkflowPage, 'purchase-popup-page' => $isPurchasePopup, 'request-creation-page' => $isRequestCreationPopup, 'nutrition-detail-page' => $isNutritionDetailPopup])>
         <div class="admin-content">
-            @include('admin.instituciones.partials.portal-banner')
+            @unless ($isNutritionDetailPopup)
+                @include('admin.instituciones.partials.portal-banner')
+            @endunless
             {{ $slot }}
         </div>
     </main>

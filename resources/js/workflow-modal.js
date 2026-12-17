@@ -1,7 +1,30 @@
-import { createIcons, X } from 'lucide';
+import { createIcons, Printer, X } from 'lucide';
 import '../css/workflow-modal.css';
 
 const messageType = 'mezclaspro:workflow-modal';
+
+function initializeNutritionPrint() {
+    const button = document.querySelector('[data-nutrition-print]');
+    if (!button) return;
+    const frame = document.querySelector('[data-nutrition-print-frame]');
+    const error = document.querySelector('[data-nutrition-print-error]');
+    createIcons({ icons: { Printer }, nameAttr: 'data-workflow-icon', root: button });
+
+    // A login redirect or an error page is never a printable request.
+    const checkDocument = () => {
+        const doc = frame.contentDocument;
+        if (doc && (doc.URL === 'about:blank' || doc.readyState !== 'complete')) return false;
+        const valid = doc?.body?.dataset.nutritionDocument === button.dataset.nutritionPrint;
+        button.disabled = !valid;
+        error.hidden = valid;
+        return valid;
+    };
+    frame.addEventListener('load', checkDocument);
+    checkDocument();
+    button.addEventListener('click', () => {
+        if (checkDocument()) frame.contentWindow.print();
+    });
+}
 
 function initializeWorkflowModal() {
     const configElement = document.getElementById('workflow-page-config');
@@ -10,6 +33,7 @@ function initializeWorkflowModal() {
     const config = JSON.parse(configElement.textContent);
 
     if (config.embedded) {
+        initializeNutritionPrint();
         const isFrame = window.parent !== window;
         // Only request_popup pages may communicate with the native hospital shell.
         const isNative = config.requestCreation && typeof window.ReactNativeWebView?.postMessage === 'function';
@@ -137,7 +161,7 @@ function initializeWorkflowModal() {
 
     // Delegation also covers rows replaced by Livewire sorting and pagination.
     const openFromLink = (event) => {
-        const link = event.target.closest('[data-approval-popup], [data-dispensing-popup], [data-purchase-order-popup], [data-request-create-popup]');
+        const link = event.target.closest('[data-approval-popup], [data-dispensing-popup], [data-purchase-order-popup], [data-request-create-popup], [data-nutrition-detail-popup]');
         if (!link) return;
         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         const url = new URL(link.href, window.location.href);
@@ -147,8 +171,11 @@ function initializeWorkflowModal() {
         trigger = link.closest('[data-request-create-menu]')?.querySelector('button') || link;
         purchaseOrder = link.hasAttribute('data-purchase-order-popup');
         requestCreation = link.hasAttribute('data-request-create-popup');
+        const nutritionDetail = link.hasAttribute('data-nutrition-detail-popup');
         if (purchaseOrder) url.searchParams.set('purchase_popup', '1');
         if (requestCreation) url.searchParams.set('request_popup', '1');
+        if (nutritionDetail) url.searchParams.set('detail_popup', '1');
+        modal.classList.toggle('workflow-modal--nutrition-detail', nutritionDetail);
         modal.classList.toggle('workflow-modal--request-creation', requestCreation);
         modal.setAttribute('closedby', requestCreation ? 'none' : 'closerequest');
         positionCreationModal();
@@ -157,7 +184,10 @@ function initializeWorkflowModal() {
         saved = false;
         busy = false;
         closeButton.disabled = false;
-        title.textContent = requestCreation ? link.dataset.requestCreatePopup : purchaseOrder ? 'Nueva orden de compra' : link.hasAttribute('data-dispensing-popup') ? 'Dispensar mezcla' : 'Aprobaci\u00f3n de mezcla';
+        if (nutritionDetail) title.textContent = 'Solicitud de nutrición parenteral';
+        else if (requestCreation) title.textContent = link.dataset.requestCreatePopup;
+        else if (purchaseOrder) title.textContent = 'Nueva orden de compra';
+        else title.textContent = link.hasAttribute('data-dispensing-popup') ? 'Dispensar mezcla' : 'Aprobaci\u00f3n de mezcla';
         frame.title = title.textContent;
         modal.showModal();
         document.documentElement.classList.add('workflow-modal-open');

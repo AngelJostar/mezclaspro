@@ -1,10 +1,5 @@
 @php
-    $variables = [];
-    foreach ($arreglo_resultado as $input_completo) {
-        $variables['variable' . $input_completo['input_id']] = $input_completo['valor'];
-    }
-
-    function ajustarUnidad($unidad, $npt) {
+    $ajustarUnidad = static function ($unidad, $npt) {
         if ($npt === 'ADULT') {
             if ($unidad === 'g/Kg') {
                 return 'g/día';
@@ -13,7 +8,7 @@
             }
         }
         return $unidad; // Devuelve la unidad original si no se cumplen las condiciones.
-    }
+    };
 
 
     $npt = $solicitud_detalles->solicitud_detail['npt'];
@@ -27,7 +22,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Solicitud</title>
+    <title>Solicitud de nutrición #{{ $solicitud_detalles->id }}</title>
     <style>
         @page {
             margin: 1rem;
@@ -95,10 +90,16 @@
         .m-0 {
             margin: 0;
         }
+
+        @media print {
+            body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+            tr { break-inside: avoid; }
+            td { overflow-wrap: anywhere; }
+        }
     </style>
 </head>
 
-<body>
+<body data-nutrition-document="{{ $solicitud_detalles->id }}">
     <div class="contenedor">
         <!-- Contenedor principal con borde negro -->
         <div class="introduccion">
@@ -133,7 +134,7 @@
             <table>
                 <tr class="border-top">
                     <td style="width: 50%; border-right: 1px solid #000;">
-                        Institucion/hospital: <span>{{ $solicitud_detalles->solicitud_detail->hospital_destino ? $solicitud_detalles->solicitud_detail->hospital_destino : $solicitud_detalles->user->hospital->name }}
+                        Institución/hospital: <span>{{ $solicitud_detalles->solicitud_detail->hospital_destino ?: ($solicitud_detalles->hospital?->name ?? $solicitud_detalles->user?->hospital?->name ?? '') }}
                         </span></td>
 
                     <td style="width: 50%">Fecha de la solicitud: <span>{{ date('d-m-Y H:i', strtotime( $solicitud_detalles->created_at)) }}h</span></td>
@@ -203,7 +204,7 @@
                     @foreach ($inputs_solicitud as $input_completo)
                         @if ($input_completo->input->category_id == 1)
 
-                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}} {{ ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
+                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}} {{ $ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
 
 
                         @endif
@@ -211,7 +212,7 @@
                     @foreach ($inputs_solicitud as $input_completo)
                     @if ($input_completo->input->category_id == 8)
 
-                    {{$input_completo->input->description}}: <strong>{{$input_completo->valor}} {{ ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
+                    {{$input_completo->input->description}}: <strong>{{$input_completo->valor}} {{ $ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
 
                     @endif
                     @endforeach
@@ -227,7 +228,7 @@
                     @foreach ($inputs_solicitud as $input_completo)
                         @if ($input_completo->input->category_id == 2)
 
-                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}} {{ ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
+                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}} {{ $ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
 
                         @endif
                     @endforeach
@@ -244,7 +245,7 @@
                     @foreach ($inputs_solicitud as $input_completo)
                         @if ($input_completo->input->category_id == 3)
 
-                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}}  {{ ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
+                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}}  {{ $ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
 
                         @endif
                     @endforeach
@@ -263,7 +264,7 @@
                     @foreach ($inputs_solicitud as $input_completo)
                         @if ($input_completo->input->category_id == 4)
 
-                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}}  {{ ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
+                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}}  {{ $ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
 
                         @endif
                     @endforeach
@@ -280,7 +281,7 @@
                     @foreach ($inputs_solicitud as $input_completo)
                         @if ($input_completo->input->category_id == 5)
 
-                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}}  {{ ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
+                        {{$input_completo->input->description}}: <strong>{{$input_completo->valor}}  {{ $ajustarUnidad($input_completo->input->unidad, $solicitud_detalles->solicitud_detail['npt']) }}</strong><br>
 
                         @endif
                     @endforeach

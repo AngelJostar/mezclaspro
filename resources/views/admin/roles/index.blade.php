@@ -1,7 +1,6 @@
 <x-admin-layout>
     @php
         $access = app(\App\Services\MenuAccess::class);
-        $canManagePermissions = $access->canManage(auth()->user());
         $canCreatePersonnel = $access->managed(auth()->user()) ? $access->allows(auth()->user(), 'menu.capacitaciones.personal', 'edit') : auth()->user()->can('usuarios');
     @endphp
     <section class="users-directory" data-users-directory>
@@ -44,12 +43,5 @@
         </div>
         <footer class="users-directory-footer">{{ $users->links() }}</footer>
     </section>
-    @if ($canManagePermissions)
-        <details class="users-directory users-directory-positions">
-            <summary>Administrar puestos <span>{{ $roles->count() }}</span></summary>
-            <div class="users-directory-header"><p>Un puesto equivale a un rol. Configura sus accesos desde Permisos.</p><a class="users-directory-button" href="{{ route('admin.roles.create') }}">Agregar puesto</a></div>
-            <div class="users-directory-scroll"><table class="users-directory-table"><thead><tr><th>Puesto</th><th>Usuarios</th><th>Acciones</th></tr></thead><tbody>@foreach ($roles as $role)<tr><td>{{ \App\Support\AdminMenuAccess::roleLabel($role->name) }}</td><td>{{ $role->users_count }}</td><td><a class="users-directory-button" href="{{ route('admin.roles.edit', $role) }}">Editar</a></td></tr>@endforeach</tbody></table></div>
-        </details>
-    @endif
     @include('admin.capacitaciones.partials.personnel-user-management', ['isSuperAdmin' => false])
 </x-admin-layout>

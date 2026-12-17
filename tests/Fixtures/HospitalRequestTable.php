@@ -31,7 +31,7 @@ class HospitalRequestTable
 
         $nutrition = (new Solicitud())->forceFill([
             'id' => 17, 'estado' => 'aprobada', 'lote' => 'NUT-001', 'created_at' => now(),
-        ])->setRelation('user', $user)
+        ])->setRelation('user', $user)->setRelation('hospital', $hospital)
             ->setRelation('solicitud_patient', new SolicitudPatient(['nombre_paciente' => 'Paciente', 'apellidos_paciente' => 'Prueba']))
             ->setRelation('solicitud_detail', new SolicitudDetail(['fecha_hora_entrega' => now()->addDay()]));
         $mixtures = collect(['oncologicos', 'antibioticos'])->mapWithKeys(function ($type, $index) use ($hospital, $user) {

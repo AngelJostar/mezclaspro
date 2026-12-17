@@ -27,7 +27,6 @@
 .users-directory-person{display:flex;align-items:center;gap:10px}.users-directory-person strong{font-weight:600}.users-directory-person small{display:block;font-size:10px;color:#7484a0;margin-top:4px}
 .users-directory-avatar{width:32px;height:32px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#e2f8f2;color:#158377;font-size:11px}
 .users-directory-muted{font-size:11px;color:#73809d}.users-directory-footer{padding-top:14px;font-size:12px}
-.users-directory-positions summary{font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px}.users-directory-positions summary:before{content:'＋'}.users-directory-positions[open] summary:before{content:'−'}.users-directory-positions summary span{background:#f1f4fa;border-radius:4px;padding:2px 7px;font-size:11px;color:#657695}.users-directory-positions .users-directory-header{margin:14px 0}.users-directory-positions table{min-width:550px}
 .users-directory-empty{text-align:center;padding:44px!important;color:#7483a0}.users-directory [hidden]{display:none!important}
 .users-directory :focus-visible{outline:2px solid #5355ae;outline-offset:2px}
 .users-directory-table [data-table-column-trigger]{width:23px;height:23px;min-width:23px;padding:0;flex-shrink:0}

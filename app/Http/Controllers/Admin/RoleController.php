@@ -16,7 +16,6 @@ class RoleController extends Controller
     public function index(Request $request)
     {
         $request->validate(['q' => ['nullable', 'string', 'max:255'], 'laboratory_id' => ['nullable', 'integer']]);
-        $roles = Role::query()->withCount('users')->orderBy('id')->get();
         $search = trim((string) $request->query('q', ''));
         $laboratories = \App\Models\Oncologicos\Laboratory::query()->orderBy('nombre')->get(['id', 'nombre']);
         $selectedLaboratory = $laboratories->firstWhere('id', $request->integer('laboratory_id'));
@@ -32,7 +31,7 @@ class RoleController extends Controller
             })
             ->orderBy('name')->orderBy('id')->paginate(25)->withQueryString();
 
-        return response()->view('admin.roles.index', compact('roles', 'users', 'laboratories', 'selectedLaboratory', 'search'))
+        return response()->view('admin.roles.index', compact('users', 'laboratories', 'selectedLaboratory', 'search'))
             ->header('Cache-Control', 'no-store, private');
     }
 

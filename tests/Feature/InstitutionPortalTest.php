@@ -106,6 +106,32 @@ class InstitutionPortalTest extends TestCase
         $this->get(route('admin.solicitudes.cotizacion.index'))->assertOk()->assertViewHas('quotations', fn ($rows) => $rows->isEmpty());
     }
 
+    public function test_nutrition_popup_and_its_print_format_follow_the_hospital_scope(): void
+    {
+        Schema::create('inputs', function (Blueprint $table) {
+            $table->id();
+            $table->integer('category_id');
+            $table->boolean('is_active');
+            $table->integer('orden_enum');
+        });
+        Schema::create('categories', fn (Blueprint $table) => $table->id());
+        Schema::create('solicitud_inputs', function (Blueprint $table) {
+            $table->id();
+            $table->integer('solicitud_id');
+            $table->integer('input_id');
+        });
+        $detail = route('admin.nutricionales.solicitudes.show', ['solicitud' => 12, 'detail_popup' => 1]);
+        $print = route('admin.nutricionales.solicitudes.solicitud', ['solicitud' => 12, 'imprimir' => 1]);
+        $this->get($detail)->assertOk()->assertSee('nutrition-detail-page')
+            ->assertSee('data-nutrition-print="12"', false)->assertSee($print)->assertSeeText('Imprimir');
+        $this->get($print)->assertOk()->assertSee('data-nutrition-document="12"', false)
+            ->assertSeeText('FTO-NPT-023-005')->assertSeeText('Paciente 2')
+            ->assertDontSeeText('Paciente 1')->assertDontSeeText('Imprimir');
+        Institucion::find(1)->hospitals()->detach(2);
+        $this->get($detail)->assertNotFound();
+        $this->get($print)->assertNotFound();
+    }
+
     public function test_nutrition_uses_the_recorded_hospital_before_a_legacy_author_hospital(): void
     {
         DB::table('solicituds')->insert(['id' => 13, 'user_id' => 1, 'hospital_id' => 3]);

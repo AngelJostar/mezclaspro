@@ -19,7 +19,43 @@ html.workflow-modal-open, html.workflow-modal-open body { overflow: hidden !impo
 .workflow-embedded [data-workflow-heading], .workflow-embedded [data-workflow-popup-close] { display: none; }
 .workflow-page #formularioMezcla, .workflow-page #solicitudForm { box-shadow: none; padding: 0; }
 .workflow-modal.workflow-modal--request-creation { position: fixed; inset: auto; left: var(--request-modal-left); top: var(--request-modal-top); width: var(--request-modal-width); height: var(--request-modal-height); max-height: none; margin: 0; border-radius: 12px; }
-.workflow-modal--request-creation .workflow-modal-header h2 { font-size: 16px; }
+.workflow-modal--request-creation .workflow-modal-header h2,
+.workflow-modal--nutrition-detail .workflow-modal-header h2 { font-size: 16px; }
+.workflow-modal--nutrition-detail { width: min(1680px, calc(100vw - 40px)); max-height: none; border-radius: 12px; }
+.nutrition-detail-page .admin-content { padding-bottom: 72px; }
+.nutrition-detail-page .admin-content > div > p { font-size: 14px; text-align: center; }
+.nutrition-detail-page #solicitudForm { width: 100%; padding-top: 20px; border-top: 1px solid #dbe2ea; border-radius: 0; }
+.nutrition-detail-page #solicitudForm :is(div, input, select) { min-width: 0; }
+.nutrition-detail-page #solicitudForm > .flex.gap-4 { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.nutrition-detail-page #solicitudForm label { flex-shrink: 0; max-width: 55%; white-space: normal; }
+.nutrition-detail-page #solicitudForm input[name="sobrellenado_ml"] { width: 100%; }
+.nutrition-detail-page #solicitudForm h2 { color: #24386f; font-weight: 600; }
+.nutrition-detail-footer {
+    position: fixed; inset: auto 0 0; z-index: 10; display: flex; align-items: center; gap: 16px;
+    padding: 12px 20px; border-top: 1px solid #dbe2ea; background: #fff; font-size: 14px;
+}
+.nutrition-detail-footer a { color: #283d80; font-weight: 500; white-space: nowrap; }
+.nutrition-detail-footer a:hover { text-decoration: underline; }
+.nutrition-detail-footer [role="alert"] { color: #991b1b; font-size: 12px; }
+.nutrition-detail-footer button {
+    display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 10px 20px;
+    border-radius: 7px; color: #fff; background: #293b80; font-weight: 600;
+}
+.nutrition-detail-footer button:hover { background: #1e3274; }
+.nutrition-detail-footer button:disabled { opacity: .5; cursor: wait; }
+.nutrition-detail-footer svg { width: 18px; height: 18px; }
+.nutrition-print-frame { position: fixed; top: 0; right: 100%; width: 1px; height: 1px; border: 0; pointer-events: none; }
+@media (max-width: 1023px) {
+    .nutrition-detail-page #solicitudForm > .flex.gap-4 { grid-auto-flow: row; gap: 6px; }
+    .nutrition-detail-page #solicitudForm .flex:has(> .justify-center.items-stretch) { display: grid; gap: 6px; }
+    .nutrition-detail-page #solicitudForm .flex:has(> .justify-center.items-stretch) > div { width: 100%; }
+    .nutrition-detail-page #solicitudForm label { max-width: 46%; }
+}
+@media (max-width: 640px) {
+    .nutrition-detail-footer { flex-wrap: wrap; padding: 10px 12px; gap: 8px; }
+    .nutrition-detail-footer [role="alert"] { order: -1; width: 100%; }
+    .nutrition-detail-page:has(~ .nutrition-detail-footer [role="alert"]:not([hidden])) .admin-content { padding-bottom: 132px; }
+}
 .request-creation-page #nutrition-request-form, .request-creation-page #formularioSolicitud { width: 100%; max-width: none; padding: 0; box-shadow: none; }
 .request-creation-result { margin: 24px auto; max-width: 640px; padding: 28px; border: 1px solid #fecaca; border-radius: 12px; background: #fef2f2; color: #991b1b; }
 .request-creation-result h1 { margin-bottom: 12px; font-size: 22px; font-weight: 600; }

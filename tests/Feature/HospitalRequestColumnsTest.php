@@ -66,6 +66,9 @@ class HospitalRequestColumnsTest extends TestCase
             $this->assertSame('Ver', trim($cells->item(9)->textContent));
             $this->assertSame('Aprobada', trim($cells->item(11)->textContent));
             $this->assertSame(1, $xpath->query('./a[@href]', $cells->item(9))->length);
+            $isNutrition = trim($cells->item(0)->textContent) === 'Nutricional';
+            $this->assertSame($hospitalView && $isNutrition ? 1 : 0,
+                $xpath->query('./a[@data-nutrition-detail-popup and @aria-haspopup="dialog"]', $cells->item(9))->length);
             $this->assertSame('Sin Ajustes', trim($cells->item(12)->textContent));
             $this->assertContains(trim($cells->item(13)->textContent), ['Aprobada', 'Preparada']);
             $this->assertSame(1, $xpath->query('.//button[@disabled and @aria-label="Sin mensajes"]', $cells->item(10))->length);

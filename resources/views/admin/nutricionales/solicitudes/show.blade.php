@@ -2,6 +2,8 @@
     // Incluye manualmente el archivo helpers.php
     require_once app_path('Helpers/helpers.php');
 
+    $isDetailPopup = request()->boolean('detail_popup');
+    $canViewDocuments = auth()->user()->hasAnyRole(['Admin', 'Super Admin', 'Cliente', 'Institucion']);
     $aguaCalculada = 0.0; // Inicializa la variable
 
     foreach ($inputs as $input) {
@@ -34,11 +36,30 @@
 
 <x-admin-layout>
 
-    <div class="mt-2">
-        <h1 class="text-2xl font-medium text-gray-800">Detalles de solicitud</h1>
-    </div>
+    <h1 class="mt-2 text-2xl font-medium text-gray-800" data-workflow-heading>
+        @if ($isDetailPopup)
+            Solicitud de nutrición parenteral #{{ $solicitud->request_folio }}
+        @else
+            Detalles de solicitud
+        @endif
+    </h1>
 
-    @hasanyrole('Admin|Super Admin|Cliente|Institucion')
+    @if ($isDetailPopup && $canViewDocuments)
+        @push('modals')
+            <footer class="nutrition-detail-footer">
+                <a href="{{ route('admin.nutricionales.solicitudes.solicitud', $solicitud) }}"
+                    target="_blank" rel="noopener">Abrir PDF</a>
+                <span role="alert" data-nutrition-print-error hidden>No se pudo cargar el formato. Usa «Abrir PDF» para imprimir.</span>
+                <button type="button" data-nutrition-print="{{ $solicitud->id }}" disabled>
+                    <i data-workflow-icon="printer" aria-hidden="true"></i>
+                    Imprimir
+                </button>
+            </footer>
+            <iframe class="nutrition-print-frame" data-nutrition-print-frame aria-hidden="true" tabindex="-1"
+                title="Formato de impresión de la solicitud"
+                src="{{ route('admin.nutricionales.solicitudes.solicitud', ['solicitud' => $solicitud, 'imprimir' => 1]) }}"></iframe>
+        @endpush
+    @elseif ($canViewDocuments)
         <div class="flex mb-8 justify-end items-baseline">
             <div class="mt-4">
                 <a class="text-white bg-azul-prodifem hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 font-medium rounded-full text-sm px-5 py-2.5 text-center me-2 mb-2 dark:bg-blue-600 dark:hover:bg-azul-prodifem dark:focus:ring-blue-800"
@@ -73,13 +94,15 @@
                 </div>
             @endif
         </div>
-    @endhasanyrole
+    @endif
 
     {{-- Para visualizar la solicitud en cualquier caso, es decir, si fue aceptada o no, no se puede editar --}}
     <div class="flex flex-col items-center">
-        <div class="mt-2 mb-4">
-            <h1 class="text-2xl font-medium text-gray-800 text-center">SOLICITUD DE NUTRICIÓN PARENTERAL</h1>
-        </div>
+        @unless ($isDetailPopup)
+            <div class="mt-2 mb-4">
+                <h1 class="text-2xl font-medium text-gray-800 text-center">SOLICITUD DE NUTRICIÓN PARENTERAL</h1>
+            </div>
+        @endunless
 
         @if ($solicitud->solicitud_detail->sobrellenado_ml !== null)
             <p>El usuario ingreso un valor en el campo de sobrellenado:
@@ -167,7 +190,8 @@
         @elseif($solicitud->estado === 'aprobada') bg-blue-500
         @elseif($solicitud->estado === 'preparada') bg-indigo-500
         @elseif($solicitud->estado === 'revisada') bg-green-600
-        @elseif($solicitud->estado === 'cancelada') bg-red-600 @endif
+        @elseif($solicitud->estado === 'cancelada') bg-red-600
+        @else bg-slate-600 @endif
     ">
                 {{ strtoupper($solicitud->estado) }}
             </span>

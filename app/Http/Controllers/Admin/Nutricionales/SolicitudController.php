@@ -2416,23 +2416,24 @@ class SolicitudController extends Controller
         return rtrim(rtrim(number_format($cantidad, 3, '.', ','), '0'), '.');
     }
 
-    public function show(Solicitud $solicitud)
+    private function nutritionDetail(Solicitud $solicitud, bool $document = false): Solicitud
     {
         $user = Auth::user();
-        $role = $user->roles[0]->name;
+        $query = Solicitud::with('user', 'solicitud_detail', 'solicitud_patient', 'input', 'hospital');
 
-        if ($user->isInstitutionAccount() ? ! $user->canConsultHospital($solicitud->hospital_id)
-            : (!in_array($role, ['Admin', 'Super Admin']) && $solicitud->user_id != $user->id)) {
-            abort(Response::HTTP_NOT_FOUND, 'Página no encontrada');
+        // Use the same hospital scope as the list, including requests created from quotations.
+        if ($user->isInstitutionAccount() || $user->hasAnyRole(['Cliente', 'Institucion'])) {
+            $query->forRequestUser($user);
+        } elseif (!$document && !in_array($user->roles->first()?->name, ['Admin', 'Super Admin'])) {
+            $query->where('user_id', $user->id);
         }
 
-        $solicitud_detalles = Solicitud::with(
-            'user',
-            'solicitud_detail',
-            'solicitud_patient',
-            'input',
-            'hospital'
-        )->findOrFail($solicitud->id);
+        return $query->findOrFail($solicitud->id);
+    }
+
+    public function show(Solicitud $solicitud)
+    {
+        $solicitud = $this->nutritionDetail($solicitud);
 
         $inputs = Input::join('categories', 'inputs.category_id', '=', 'categories.id')
             ->where('inputs.is_active', 1)
@@ -2465,38 +2466,13 @@ class SolicitudController extends Controller
         return view('admin.nutricionales.solicitudes.show', compact(
             'solicitud',
             'inputs_solicitud',
-            'solicitud_detalles',
             'inputs'
         ));
     }
+
     public function solicitud(Solicitud $solicitud)
     {
-        $inputs_solicitud = SolicitudInput::where('solicitud_id', $solicitud->id)
-            ->whereNotIn('input_id', function ($query) {
-                $query->select('id')
-                    ->from('inputs')
-                    ->where('category_id', '=', 6);
-            })
-            ->whereNotIn('input_id', [40])
-            ->with([
-                'input',
-                'presentation.catalog',
-            ])
-            ->get();
-
-        $arreglo_resultado = [];
-        foreach ($inputs_solicitud as $resultado) {
-            $input_id = $resultado['input_id'];
-            $valor = $resultado['valor'];
-            $descripcion = $resultado['input']['description'];
-
-            $arreglo_resultado[] = [
-                'input_id' => $input_id,
-                'valor' => $valor,
-                'descripcion' => $descripcion
-            ];
-        }
-
+        $solicitud_detalles = $this->nutritionDetail($solicitud, document: true);
 
         $inputs_solicitud = SolicitudInput::where('solicitud_id', $solicitud->id)
             ->whereNotIn('input_id', function ($query) {
@@ -2511,20 +2487,17 @@ class SolicitudController extends Controller
             ])
             ->get();
 
-        // return $arreglo_resultado;
-        //print_r($inputs_solicitud);
-        //return $inputs_solicitud;
-        $solicitud_detalles = Solicitud::with('user', 'solicitud_detail', 'solicitud_patient', 'input', 'hospital')
-            ->find($solicitud->id);
         $set_infusion = SolicitudInput::where('solicitud_id', $solicitud['id'])
             ->where('input_id', 40) // Filtrar por input_id igual a 40
             ->with(['input', 'presentation.catalog'])
             ->first();
 
-        //return $solicitud_detalles;
-        $pdf = Pdf::loadView('pdfs.nutricionales.solicitud', \compact('solicitud_detalles', 'arreglo_resultado', 'inputs_solicitud', 'set_infusion'));
+        $data = compact('solicitud_detalles', 'inputs_solicitud', 'set_infusion');
+        if (request()->boolean('imprimir')) {
+            return response()->view('pdfs.nutricionales.solicitud', $data, 200, ['Cache-Control' => 'private, no-store']);
+        }
 
-        return $pdf->stream();
+        return Pdf::loadView('pdfs.nutricionales.solicitud', $data)->stream();
     }
 
 
