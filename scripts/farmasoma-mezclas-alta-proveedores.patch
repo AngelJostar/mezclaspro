@@ -1,0 +1,322 @@
+diff --git a/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+index 5b294b7..8baa6b8 100644
+--- a/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
++++ b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+@@ -3,8 +3,10 @@
+ namespace App\Http\Controllers\Integrations;
+ 
+ use App\Http\Controllers\Controller;
++use App\Models\AuditLog;
+ use App\Models\Company;
+ use App\Models\Provider;
++use App\Models\ProviderBusinessLine;
+ use App\Models\PurchaseOrder;
+ use App\Models\User;
+ use Brick\Math\BigDecimal;
+@@ -208,6 +210,154 @@ class MezclasPurchaseOrderController extends Controller
+             ->header('Cache-Control', 'private, no-store');
+     }
+ 
++    public function suppliers(Request $request): JsonResponse
++    {
++        if ($failure = $this->authenticate($request)) {
++            return $failure;
++        }
++
++        $data = $request->validate(['creator_id' => ['required', 'string', 'regex:/\A[1-9]\d{0,18}\z/']]);
++        $link = DB::table('mezclas_purchase_order_buyers')->where('mezclas_user_id', $data['creator_id'])->first();
++        $buyer = $this->supplierBuyer($link?->buyer_id);
++        if ($buyer instanceof JsonResponse) {
++            return $buyer;
++        }
++
++        $suppliers = Provider::where('buyer_id', $buyer->id)->orderBy('business_name')->get()
++            ->groupBy(fn (Provider $provider) => Str::upper(trim($provider->rfc)))
++            ->filter(fn ($matches, $rfc) => $rfc !== '' && $matches->count() === 1)
++            ->map(fn ($matches) => $this->supplierPayload($matches->first()))
++            ->values();
++
++        return response()->json(['suppliers' => $suppliers, 'link_id' => $link->activation_id])
++            ->header('Cache-Control', 'private, no-store');
++    }
++
++    public function storeSupplier(Request $request): JsonResponse
++    {
++        if ($failure = $this->authenticate($request)) {
++            return $failure;
++        }
++        if (! $request->isJson() || $request->query->count() !== 0) {
++            return response()->json(['message' => 'Envía el proveedor como JSON.'], 415);
++        }
++
++        $data = $request->validate([
++            'creator_id' => ['required', 'string', 'regex:/\A[1-9]\d{0,18}\z/'],
++            'link_id' => ['required', 'uuid'],
++            'name' => ['required', 'string', 'max:255'],
++            'rfc' => ['required', 'string', 'max:20'],
++            'commercial_name' => ['nullable', 'string', 'max:255'],
++            'contact_name' => ['nullable', 'string', 'max:255'],
++            'phone' => ['nullable', 'string', 'max:40'],
++            'email' => ['nullable', 'email', 'max:255'],
++            'fax' => ['nullable', 'string', 'max:40'],
++            'category' => ['required', 'string', 'max:80'],
++            'subcategory' => ['nullable', 'string', 'max:80'],
++            'location' => ['nullable', 'string', 'max:255'],
++            'municipality' => ['nullable', 'string', 'max:150'],
++            'postal_code' => ['nullable', 'string', 'max:10'],
++            'address' => ['nullable', 'string', 'max:2000'],
++            'bank_name' => ['required', 'string', 'max:120'],
++            'bank_account' => ['required', 'string', 'max:50'],
++            'bank_clabe' => ['required', 'regex:/\A\d{18}\z/'],
++            'bank_reference' => ['nullable', 'string', 'max:255'],
++        ]);
++        $rfc = Str::upper(trim($data['rfc']));
++
++        return DB::transaction(function () use ($data, $rfc) {
++            $link = DB::table('mezclas_purchase_order_buyers')->where('mezclas_user_id', $data['creator_id'])
++                ->lockForUpdate()->first();
++            $buyer = $this->supplierBuyer($link?->buyer_id);
++            if ($buyer instanceof JsonResponse) {
++                return $buyer;
++            }
++            if ($data['link_id'] !== $link->activation_id) {
++                return response()->json(['message' => 'El vínculo del comprador ya no está vigente.'], 409);
++            }
++
++            $matching = Provider::where('buyer_id', $buyer->id)->whereRaw('UPPER(TRIM(rfc)) = ?', [$rfc])->limit(2)->get();
++            if ($matching->count() > 1) {
++                return response()->json(['message' => 'Hay más de un proveedor con ese RFC para el comprador.'], 409);
++            }
++            $provider = $matching->first();
++            if (! $provider) {
++                $line = ProviderBusinessLine::where('active', true)
++                    ->whereRaw('UPPER(TRIM(name)) = ?', [Str::upper(trim($data['category']))])->first();
++                $subcategory = filled($data['subcategory'] ?? null)
++                    ? $line?->subcategories()->where('active', true)
++                        ->whereRaw('UPPER(TRIM(name)) = ?', [Str::upper(trim($data['subcategory']))])->first()
++                    : null;
++                $provider = Provider::firstOrCreate(['buyer_id' => $buyer->id, 'rfc' => $rfc], [
++                    'business_name' => $data['name'],
++                    'contact_name' => $data['contact_name'] ?? null,
++                    'phone' => $data['phone'] ?? null,
++                    'address' => $data['address'] ?? null,
++                    'business_line' => $line?->name ?? $data['category'],
++                    'provider_business_line_id' => $line?->id,
++                    'provider_business_subcategory_id' => $subcategory?->id,
++                    'provider_business_subcategory' => $subcategory?->name ?? ($data['subcategory'] ?? null),
++                    'bank' => $data['bank_name'],
++                    'account_number' => $data['bank_account'],
++                    'clabe' => $data['bank_clabe'],
++                    'reference' => $data['bank_reference'] ?? null,
++                    'mezclas_supplier_details' => Arr::only($data, ['commercial_name', 'email', 'fax', 'location', 'municipality', 'postal_code']),
++                ]);
++            }
++
++            if ($provider->wasRecentlyCreated) {
++                AuditLog::create([
++                    'user_id' => $buyer->id,
++                    'auditable_type' => Provider::class,
++                    'auditable_id' => $provider->id,
++                    'action' => 'provider_created',
++                    'description' => 'Proveedor dado de alta desde MezclasPro.',
++                ]);
++            }
++
++            return response()->json(['provider' => ['id' => $provider->id, 'rfc' => $rfc]], $provider->wasRecentlyCreated ? 201 : 200)
++                ->header('Cache-Control', 'private, no-store');
++        });
++    }
++
++    private function supplierBuyer(int|string|null $buyerId): User|JsonResponse
++    {
++        $buyer = $this->authorizedBuyer($buyerId);
++        if ($buyer instanceof User && ! $buyer->canNavigateTo('procurement.providers')) {
++            return response()->json(['message' => 'La cuenta vinculada requiere el permiso Alta de Proveedor.'], 403);
++        }
++
++        return $buyer;
++    }
++
++    private function supplierPayload(Provider $provider): array
++    {
++        $bankDetails = collect([
++            'Banco' => $provider->bank,
++            'Cuenta' => $provider->account_number,
++            'CLABE' => $provider->clabe,
++            'Referencia' => $provider->reference,
++        ])->filter(fn ($value) => filled($value))
++            ->map(fn ($value, $label) => $label.': '.$value)->implode("\n");
++
++        return [
++            ...($provider->mezclas_supplier_details ?? []),
++            'id' => $provider->id,
++            'name' => $provider->business_name,
++            'rfc' => Str::upper(trim($provider->rfc)),
++            'contact_name' => $provider->contact_name,
++            'phone' => $provider->phone,
++            'address' => $provider->address,
++            'category' => $provider->business_line,
++            'subcategory' => $provider->provider_business_subcategory,
++            'bank_name' => $provider->bank,
++            'bank_account' => $provider->account_number,
++            'bank_clabe' => $provider->clabe,
++            'bank_reference' => $provider->reference,
++            'bank_details' => $bankDetails ?: null,
++        ];
++    }
++
+     private function authenticate(Request $request): ?JsonResponse
+     {
+         $token = (string) config('mezclas_purchase_orders.token');
+diff --git a/app/Models/Provider.php b/app/Models/Provider.php
+index 88bd918..f0e45e0 100644
+--- a/app/Models/Provider.php
++++ b/app/Models/Provider.php
+@@ -21,6 +21,11 @@ class Provider extends Model
+         'account_number',
+         'clabe',
+         'reference',
++        'mezclas_supplier_details',
++    ];
++
++    protected $casts = [
++        'mezclas_supplier_details' => 'array',
+     ];
+ 
+     public function buyer()
+diff --git a/database/migrations/2026_12_17_000001_add_mezclas_supplier_details_to_providers.php b/database/migrations/2026_12_17_000001_add_mezclas_supplier_details_to_providers.php
+new file mode 100644
+index 0000000..87b618f
+--- /dev/null
++++ b/database/migrations/2026_12_17_000001_add_mezclas_supplier_details_to_providers.php
+@@ -0,0 +1,22 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('providers', function (Blueprint $table) {
++            $table->json('mezclas_supplier_details')->nullable();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('providers', function (Blueprint $table) {
++            $table->dropColumn('mezclas_supplier_details');
++        });
++    }
++};
+diff --git a/resources/views/finance/admin/provider-edit.blade.php b/resources/views/finance/admin/provider-edit.blade.php
+index fe9692a..b0abeaf 100644
+--- a/resources/views/finance/admin/provider-edit.blade.php
++++ b/resources/views/finance/admin/provider-edit.blade.php
+@@ -69,6 +69,22 @@
+                 <input name="reference" value="{{ old('reference', $provider->reference) }}" placeholder="Referencia bancaria o linea de captura">
+             </label>
+ 
++            @if ($provider->mezclas_supplier_details !== null)
++                <h3>Datos registrados en MezclasPro</h3>
++                <dl class="grid-3">
++                    @foreach ([
++                        'commercial_name' => 'Nombre comercial',
++                        'email' => 'Correo',
++                        'fax' => 'Fax',
++                        'location' => 'Estado',
++                        'municipality' => 'Municipio o alcaldía',
++                        'postal_code' => 'Código postal',
++                    ] as $field => $label)
++                        <div><dt>{{ $label }}</dt><dd>{{ $provider->mezclas_supplier_details[$field] ?? '—' }}</dd></div>
++                    @endforeach
++                </dl>
++            @endif
++
+             <div class="form-actions">
+                 <span class="fine-print">Los cambios se reflejaran en OC vigentes e historial.</span>
+                 <button class="button primary" type="submit">Guardar cambios</button>
+diff --git a/routes/api.php b/routes/api.php
+index 1db6a12..f58d42e 100644
+--- a/routes/api.php
++++ b/routes/api.php
+@@ -16,6 +16,11 @@ Route::get('integrations/mezclas/purchase-orders/providers', [MezclasPurchaseOrd
+     ->middleware('throttle:30,1')
+     ->name('integrations.mezclas.purchase-orders.providers');
+ 
++Route::get('integrations/mezclas/purchase-orders/suppliers', [MezclasPurchaseOrderController::class, 'suppliers'])
++    ->middleware('throttle:30,1');
++Route::post('integrations/mezclas/purchase-orders/suppliers', [MezclasPurchaseOrderController::class, 'storeSupplier'])
++    ->middleware('throttle:30,1');
++
+ Route::get('integrations/mezclas/buyer-link-requests', [MezclasBuyerLinkRequestController::class, 'index'])
+     ->middleware('throttle:120,1');
+ 
+diff --git a/tests/Feature/Operations/MezclasSupplierIntegrationTest.php b/tests/Feature/Operations/MezclasSupplierIntegrationTest.php
+new file mode 100644
+index 0000000..270607a
+--- /dev/null
++++ b/tests/Feature/Operations/MezclasSupplierIntegrationTest.php
+@@ -0,0 +1,59 @@
++<?php
++
++namespace Tests\Feature\Operations;
++
++use App\Models\Provider;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++use Tests\TestCase;
++
++class MezclasSupplierIntegrationTest extends TestCase
++{
++    use RefreshDatabase;
++
++    public function test_only_the_linked_buyer_catalog_can_be_read_or_written_and_retries_are_idempotent(): void
++    {
++        config(['mezclas_purchase_orders.token' => 'test-integration-token']);
++        $owner = User::factory()->create(['role' => 'superadmin', 'active' => true]);
++        $other = User::factory()->create(['role' => 'superadmin', 'active' => true]);
++        $link = (string) Str::uuid();
++        DB::table('mezclas_purchase_order_buyers')->insert([
++            'mezclas_user_id' => 4, 'buyer_id' => $owner->id, 'activation_id' => $link, 'created_at' => now(),
++        ]);
++        Provider::create([
++            'buyer_id' => $other->id, 'business_name' => 'Proveedor ajeno', 'rfc' => 'AJN010101AAA',
++            'business_line' => 'Servicios', 'bank' => 'Banco de prueba', 'account_number' => '01234',
++            'clabe' => '012345678901234567',
++        ]);
++
++        $endpoint = '/api/integrations/mezclas/purchase-orders/suppliers';
++        $this->getJson($endpoint.'?creator_id=4')->assertUnauthorized();
++        $this->withToken('test-integration-token');
++        $this->getJson($endpoint.'?creator_id=5')->assertForbidden();
++        $this->getJson($endpoint.'?creator_id=4')->assertOk()->assertJsonCount(0, 'suppliers');
++
++        $data = [
++            'creator_id' => '4', 'link_id' => $link, 'rfc' => 'nue010101aaa', 'name' => 'Proveedor de prueba',
++            'category' => 'Medicamentos', 'subcategory' => 'Prueba', 'email' => 'alta@example.test',
++            'bank_name' => 'Banco de prueba', 'bank_account' => '01234', 'bank_clabe' => '012345678901234567',
++        ];
++        $this->postJson($endpoint, [...$data, 'link_id' => (string) Str::uuid()])->assertConflict();
++        $response = $this->postJson($endpoint, $data)->assertCreated();
++        $id = $response->json('provider.id');
++        $this->postJson($endpoint, [...$data, 'name' => 'No reemplazar'])
++            ->assertOk()->assertJsonPath('provider.id', $id);
++
++        $this->getJson($endpoint.'?creator_id=4')->assertOk()->assertJsonCount(1, 'suppliers')
++            ->assertJsonPath('suppliers.0.name', 'Proveedor de prueba')
++            ->assertJsonPath('suppliers.0.email', 'alta@example.test')
++            ->assertJsonPath('suppliers.0.bank_account', '01234');
++        $this->getJson('/api/integrations/mezclas/purchase-orders/providers?creator_id=4')->assertOk()
++            ->assertJsonFragment(['rfc' => 'NUE010101AAA']);
++        $this->assertDatabaseHas('providers', ['id' => $id, 'buyer_id' => $owner->id, 'rfc' => 'NUE010101AAA']);
++        $this->assertSame(1, DB::table('audit_logs')->where('auditable_type', Provider::class)->where('auditable_id', $id)->count());
++        $this->actingAs($owner)->get(route('finance.admin.providers.edit', $id))->assertOk()
++            ->assertSee('Datos registrados en MezclasPro')->assertSee('alta@example.test');
++    }
++}

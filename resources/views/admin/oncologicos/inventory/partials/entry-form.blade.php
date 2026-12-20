@@ -41,8 +41,7 @@
             </div>
 
             <div>
-                <x-barcode-field id="inventory_barcode" />
-                <p class="barcode-status" data-barcode-match role="status" aria-live="polite"></p>
+                <x-barcode-field id="inventory_barcode" lookup />
             </div>
             <div class="md:col-span-2">
                 <label for="presentation-select" class="block text-sm font-medium text-gray-700 mb-1">

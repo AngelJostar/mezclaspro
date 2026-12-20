@@ -20,14 +20,44 @@ class MixturePrevalidationService
             $errors->push($this->error('stale_catalog', 'catalog_version', 'La version del catalogo ya no es vigente.'));
         }
 
-        $items = collect($payload['items'])->map(function (array $item, int $index) use ($hospital, $type, $errors): array {
+        $format = $payload['pediatric_format'] ?? [];
+        $items = collect($payload['items'])->values()->map(function (array $item, int $index) use ($hospital, $type, $errors, $format): array {
             return $type === 'npt'
-                ? $this->validateNptItem($hospital, $item, $index, $errors)
+                ? $this->validateNptItem($hospital, $item, $index, $errors, $format)
                 : $this->validateOncologyItem($hospital, $item, $index, $errors);
         })->values();
 
         if ($type === 'npt') {
             $this->validateNptAuxiliarySupplies($hospital, $errors);
+        }
+
+        $clinical = null;
+        if ($type === 'npt' && isset($payload['pediatric_format'])) {
+            if (($payload['pediatric_format']['infusion_set'] ?? null) === 'Si'
+                && ! NutriMedicineListItem::query()
+                    ->where('nutri_medicine_list_id', $hospital->nutri_medicine_list_id)
+                    ->whereHas('presentation.catalog', fn ($query) => $query->where('input_id', 40))
+                    ->whereHas('presentation.stocks', fn ($query) => $query
+                        ->where('laboratory_id', $hospital->laboratory_id)->where('is_active', true)
+                        ->where('stock_ml_actual', '>', 0)->whereDate('caducidad', '>=', today()))
+                    ->exists()) {
+                $errors->push($this->error('infusion_set_unavailable', 'infusion_set', 'No hay equipo de infusión disponible para este hospital.'));
+            }
+
+            $findings = $errors->isEmpty()
+                ? app(PediatricNutritionRules::class)->evaluate($format, array_values($payload['items']))
+                : [];
+            $clinical = ['evaluated' => $errors->isEmpty(), 'npt_mode' => $format['npt_mode'] ?? 'INF', 'findings' => $findings];
+            foreach ($findings as $finding) {
+                // UCI does not yet implement the native medical risk-acceptance flow.
+                if (in_array($finding['severity'], ['blocking', 'authorization'], true)) {
+                    $error = $this->error($finding['rule_code'] ?? 'clinical_rule', $finding['field'], $finding['message']);
+                    if (filled($finding['suggestion'] ?? null)) {
+                        $error['suggestion'] = $finding['suggestion'];
+                    }
+                    $errors->push($error);
+                }
+            }
         }
 
         return [
@@ -40,7 +70,7 @@ class MixturePrevalidationService
             'catalog_version' => $version,
             'items' => $items,
             'errors' => $errors->values(),
-        ];
+        ] + ($clinical !== null ? ['clinical_rules' => $clinical] : []);
     }
 
     private function validateNptAuxiliarySupplies(Hospital $hospital, Collection $errors): void
@@ -67,11 +97,11 @@ class MixturePrevalidationService
         }
     }
 
-    private function validateNptItem(Hospital $hospital, array $item, int $index, Collection $errors): array
+    private function validateNptItem(Hospital $hospital, array $item, int $index, Collection $errors, array $format): array
     {
         $path = "items.{$index}";
         $presentation = NutritionMedicinePresentation::query()
-            ->with(['catalog', 'listItems'])
+            ->with(['catalog.input', 'listItems'])
             ->where('external_code', $item['presentation_code'])
             ->whereHas('catalog', fn ($query) => $query->where('external_code', $item['product_code']))
             ->first();
@@ -83,8 +113,23 @@ class MixturePrevalidationService
             return $this->itemResult($item, false, null, null);
         }
 
-        if ($item['unit'] !== 'ml') {
-            $errors->push($this->error('invalid_unit', "{$path}.unit", 'Los insumos NPT deben solicitarse en ml.'));
+        $converted = [];
+        $volume = (float) $item['quantity'];
+        if (isset($format['npt_mode'])) {
+            try {
+                $input = $presentation->catalog->input ?? throw new \DomainException('No hay un insumo operativo asociado.');
+                $capture = NptCapture::resolve($input, $item, $format['npt_mode'], (float) ($format['weight'] ?? 0));
+                $volume = $capture['volume_ml'];
+                $converted = ['volume_ml' => $volume, 'catalog_quantity' => $capture['quantity']];
+            } catch (\DomainException $exception) {
+                $errors->push($this->error('invalid_unit', "{$path}.unit", $exception->getMessage()));
+
+                return $this->itemResult($item, false, null, null);
+            }
+        } elseif ($item['unit'] !== 'ml') {
+            $errors->push($this->error('invalid_unit', "{$path}.unit", 'Indica el tipo de NPT para capturar en una unidad distinta de mL.'));
+
+            return $this->itemResult($item, false, null, null);
         }
 
         $available = (float) $presentation->stocks()
@@ -92,13 +137,13 @@ class MixturePrevalidationService
             ->where('is_active', true)
             ->whereDate('caducidad', '>=', today())
             ->sum('stock_ml_actual');
-        $sufficient = $available >= (float) $item['quantity'];
+        $sufficient = $available >= $volume;
 
         if (! $sufficient) {
             $errors->push($this->error('insufficient_stock', $path, 'El inventario NPT disponible es insuficiente.'));
         }
 
-        return $this->itemResult($item, $sufficient && $item['unit'] === 'ml', $available, 'ml');
+        return $this->itemResult($item, $sufficient, $available, 'ml') + $converted;
     }
 
     private function validateOncologyItem(Hospital $hospital, array $item, int $index, Collection $errors): array

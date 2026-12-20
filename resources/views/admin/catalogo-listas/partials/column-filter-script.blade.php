@@ -11,6 +11,7 @@ if (typeof window.createExcelColumnFilters !== 'function') {
         const columnIndexes = triggers.map((trigger) => Number(trigger.dataset.column));
         const appliedFilters = new Map(Object.entries(config.selectedByColumn || {})
             .map(([column, values]) => [Number(column), new Set(values)]));
+        const appliedSearches = new Map();
         const panel = document.createElement('div');
         let activeColumn = null;
         let activeTrigger = null;
@@ -99,7 +100,12 @@ if (typeof window.createExcelColumnFilters !== 'function') {
         function rowMatches(row) {
             return columnIndexes.every((columnIndex) => {
                 const selectedValues = appliedFilters.get(columnIndex);
-                return !selectedValues || selectedValues.has(cellValue(row, columnIndex));
+                const query = appliedSearches.get(columnIndex);
+                if (!selectedValues && !query) return true;
+
+                const value = cellValue(row, columnIndex);
+                return (!selectedValues || selectedValues.has(value))
+                    && (!query || searchableValue(value).includes(searchableValue(query)));
             });
         }
 
@@ -150,7 +156,7 @@ if (typeof window.createExcelColumnFilters !== 'function') {
                 optionsContainer.appendChild(label);
             });
 
-            emptyMessage.classList.toggle('hidden', values.length !== 0);
+            filterOptions();
             updateAllCheckbox();
         }
 
@@ -170,7 +176,7 @@ if (typeof window.createExcelColumnFilters !== 'function') {
             const selectedValues = appliedFilters.get(activeColumn);
             draftValues = new Set(selectedValues || values);
 
-            searchInput.value = '';
+            searchInput.value = appliedSearches.get(activeColumn) || '';
             renderOptions();
             panel.classList.remove('hidden');
             trigger.setAttribute('aria-expanded', 'true');
@@ -186,7 +192,8 @@ if (typeof window.createExcelColumnFilters !== 'function') {
 
         function updateTriggerStates() {
             triggers.forEach((trigger) => {
-                const isActive = appliedFilters.has(Number(trigger.dataset.column));
+                const columnIndex = Number(trigger.dataset.column);
+                const isActive = appliedFilters.has(columnIndex) || appliedSearches.has(columnIndex);
                 trigger.classList.toggle('border-blue-400', isActive);
                 trigger.classList.toggle('bg-blue-100', isActive);
                 trigger.classList.toggle('text-blue-700', isActive);
@@ -210,7 +217,7 @@ if (typeof window.createExcelColumnFilters !== 'function') {
             }, listenerOptions);
         });
 
-        searchInput.addEventListener('input', () => {
+        function filterOptions() {
             const query = searchableValue(searchInput.value);
             let visibleOptions = 0;
 
@@ -221,7 +228,9 @@ if (typeof window.createExcelColumnFilters !== 'function') {
             });
 
             emptyMessage.classList.toggle('hidden', visibleOptions !== 0);
-        }, listenerOptions);
+        }
+
+        searchInput.addEventListener('input', filterOptions, listenerOptions);
 
         allCheckbox.addEventListener('change', () => {
             const values = valuesForColumn(activeColumn);
@@ -229,8 +238,16 @@ if (typeof window.createExcelColumnFilters !== 'function') {
             renderOptions();
         }, listenerOptions);
 
-        panel.querySelector('[data-filter-accept]').addEventListener('click', () => {
+        const acceptButton = panel.querySelector('[data-filter-accept]');
+        acceptButton.addEventListener('click', () => {
             const values = valuesForColumn(activeColumn);
+            const query = searchInput.value.trim();
+
+            if (config.applySearch && query) {
+                appliedSearches.set(activeColumn, query);
+            } else {
+                appliedSearches.delete(activeColumn);
+            }
 
             if (draftValues.size === values.length) {
                 appliedFilters.delete(activeColumn);
@@ -247,6 +264,15 @@ if (typeof window.createExcelColumnFilters !== 'function') {
             updateTriggerStates();
             closePanel();
         }, listenerOptions);
+
+        if (config.applySearch) {
+            searchInput.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' && !event.isComposing) {
+                    event.preventDefault();
+                    acceptButton.click();
+                }
+            }, listenerOptions);
+        }
 
         panel.querySelector('[data-filter-cancel]').addEventListener('click', closePanel, listenerOptions);
         document.addEventListener('click', (event) => {
@@ -279,6 +305,7 @@ if (typeof window.createExcelColumnFilters !== 'function') {
             apply: applyFilters,
             clear() {
                 appliedFilters.clear();
+                appliedSearches.clear();
                 updateTriggerStates();
                 closePanel();
                 applyFilters();

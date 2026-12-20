@@ -7,6 +7,7 @@ use App\Support\AdminMenuAccess;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Fortify\Contracts\LoginResponse;
@@ -71,6 +72,26 @@ class HospitalEntryFlowTest extends TestCase
             $this->actingAs($this->hospital)->get(route('admin.dashboard'))
                 ->assertRedirect(route('admin.solicitudes.index'));
         }
+    }
+
+    public function test_hospital_preparation_refresh_shows_the_updated_status_of_its_own_mixtures(): void
+    {
+        $this->actingAs($this->hospital);
+        $url = route('admin.solicitudes.index', ['estado' => 'preparacion']);
+        $headers = ['X-Preparation-Refresh' => '1'];
+        $snapshot = $this->get($url, $headers)->assertOk()
+            ->assertHeader('X-Preparation-Snapshot', '1')
+            ->assertSee('data-preparation-key="oncologicos:1:1"', false)
+            ->assertSeeText('Preparada')
+            ->assertDontSeeText('Hospital ajeno');
+
+        DB::table('mezclas')->where('id', 1)->update(['estado' => 'revisada']);
+
+        $this->get($url, $headers + ['If-None-Match' => $snapshot->headers->get('ETag')])
+            ->assertOk()->assertSeeText('Inspeccionada')
+            ->assertSee('data-preparation-key="oncologicos:1:1"', false)
+            ->assertDontSee('data-preparation-key="oncologicos:3:3"', false)
+            ->assertDontSee('data-request-process-form', false);
     }
 
     public function test_hospital_tools_menu_opens_its_own_page_for_both_hospital_roles(): void

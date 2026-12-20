@@ -26,6 +26,12 @@ class RequestQuotationCaptureService
         if ($user->isSalesperson()) {
             abort_unless($hospital->salespeople()->where('users.id', $user->id)->exists(), 403, 'Solo puedes cotizar a tus hospitales asignados.');
         }
+
+        return $this->catalogForHospital($hospital, $category, $noCommercial, $billingMode);
+    }
+
+    private function catalogForHospital(Hospital $hospital, string $category, bool $noCommercial = false, ?string $billingMode = null): array
+    {
         if (!$hospital->is_active || !$hospital->access_is_active) {
             $this->fail('hospital_id', 'El hospital no esta activo.');
         }
@@ -111,7 +117,8 @@ class RequestQuotationCaptureService
                     continue;
                 }
                 $products[] = [
-                    'id' => $presentation->id, 'name' => $name, 'brand' => $presentation->denominacion_comercial,
+                    'id' => $presentation->id, 'product_id' => $catalog->id, 'name' => $name, 'brand' => $presentation->denominacion_comercial,
+                    'product_code' => $catalog->external_code, 'presentation_code' => $presentation->external_code,
                     'presentation' => $presentation->presentacion, 'group' => $catalog->category?->name ?: 'Otros componentes',
                     'unit' => $noCommercial ? ($billingMode === 'frasco' ? 'frasco' : 'ml') : ($item->charge_by ?: 'ml'),
                     'unit_price' => $item->precio_ml !== null ? (float) $item->precio_ml : null,
@@ -146,7 +153,26 @@ class RequestQuotationCaptureService
     {
         $catalog = $this->catalog($user, $data['category'], (int) $data['hospital_id'],
             (bool) ($data['no_commercial_relationship'] ?? false), $data['billing_mode'] ?? null, $requestOnly);
-        $unit = $data['category'] === 'nutricionales' ? 'ml' : 'mg';
+
+        return $this->commercialUnits($catalog, $data['category']);
+    }
+
+    /** For the internal API only, after authenticating the token and its hospital link. */
+    public function linkedNutritionCatalog(Hospital $hospital): array
+    {
+        abort_unless(\App\Support\EnabledServices::hospital($hospital), 403, 'El hospital no tiene habilitadas las cotizaciones.');
+
+        return $this->commercialUnits($this->catalogForHospital($hospital, 'nutricionales'), 'nutricionales');
+    }
+
+    public function captureLinkedNutrition(User $user, array $data, array $catalog, bool $preview): array
+    {
+        return $this->captureCommercial($user, $data, $preview, catalog: $catalog);
+    }
+
+    private function commercialUnits(array $catalog, string $category): array
+    {
+        $unit = $category === 'nutricionales' ? 'ml' : 'mg';
         foreach ($catalog['products'] as &$product) {
             // Legacy nutrition tariffs store price per mL even for whole-bottle billing.
             if ($unit === 'ml' && $product['unit'] === 'frasco') {
@@ -266,7 +292,7 @@ class RequestQuotationCaptureService
         }
     }
 
-    private function captureCommercial(User $user, array $data, bool $preview, bool $requestOnly = false): array
+    private function captureCommercial(User $user, array $data, bool $preview, bool $requestOnly = false, ?array $catalog = null): array
     {
         $grouped = isset($data['mixture_count']);
         if ($grouped) {
@@ -283,7 +309,7 @@ class RequestQuotationCaptureService
             if (count($numbers) !== $data['mixture_count']) $this->fail('items', 'Agrega al menos un medicamento a cada mezcla.');
             usort($data['items'], fn ($left, $right) => $left['mixture_number'] <=> $right['mixture_number']);
         }
-        $catalog = $this->commercialCatalog($user, $data, $requestOnly);
+        $catalog ??= $this->commercialCatalog($user, $data, $requestOnly);
         if (!in_array((int) $data['institution_id'], array_column($catalog['institutions'], 'id'), true)) {
             $this->fail('institution_id', 'La institucion seleccionada no corresponde al hospital.');
         }
@@ -320,7 +346,8 @@ class RequestQuotationCaptureService
                 'list_unit_price' => $listPrice,
                 'price_adjusted' => $product['unit_price'] != $listPrice,
                 'price_adjusted_by' => $product['unit_price'] != $listPrice ? $user->id : null,
-            ] + ($grouped ? ['mixture_number' => $item['mixture_number']] : []) + ($bottle ? []
+            ] + (array_key_exists('product_code', $item) ? ['presentation_id' => (int) $product['id']] : [])
+                + ($grouped ? ['mixture_number' => $item['mixture_number']] : []) + ($bottle ? []
                 : ['concentration' => $quantity, 'concentration_unit' => $catalog['concentration_unit']]);
         }
         unset($item);

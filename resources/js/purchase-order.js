@@ -26,6 +26,7 @@ function initializePurchaseOrder() {
     const supplierCatalog = config.suppliers;
     const supplierInput = document.getElementById('supplier');
     const supplierPicker = createSupplierPicker(supplierInput, document.getElementById('po-supplier-toggle'), supplierCatalog, applyCatalogSupplier);
+    supplierInput.addEventListener('input', () => supplierInput.setCustomValidity(''));
     const creditSelect = document.getElementById('is_credit');
     const creditDaysInput = document.getElementById('credit_days');
     const dueDateInput = document.getElementById('due_date');
@@ -172,12 +173,13 @@ function initializePurchaseOrder() {
     }
 
     function applyCatalogSupplier(supplier) {
+        supplierInput.setCustomValidity('');
         const values = {
             supplier_rfc: supplier?.rfc,
             supplier_contact: supplier?.contact_name,
             supplier_phone: supplier?.phone,
             supplier_email: supplier?.email,
-            supplier_fax: supplier?.fax || 'N/A',
+            supplier_fax: supplier?.fax || (config.useFarmasomaProviders ? '' : 'N/A'),
             supplier_address: supplier?.address,
             supplier_bank_details: supplier?.bank_details,
         };
@@ -479,9 +481,12 @@ function initializePurchaseOrder() {
             form.hidden = true;
             const result = document.querySelector('[data-po-success]');
             const sync = data.oc_sync ?? {};
-            const syncMessage = sync.status === 'synced'
-                ? ` y registrada como ${sync.folio}`
-                : `; pendiente en Ordenes de Compra: ${sync.message ?? 'sin confirmacion'}`;
+            let syncMessage = '';
+            if (sync.status === 'synced') {
+                syncMessage = ` y registrada en Farmasoma como ${sync.folio}`;
+            } else if (sync.status !== 'not_applicable') {
+                syncMessage = `. Farmasoma: ${sync.message ?? 'envío sin confirmar'}`;
+            }
             result.querySelector('[data-po-success-title]').textContent = `Orden ${data.folio} generada${syncMessage}`;
             const download = result.querySelector('[data-po-download]');
             download.href = downloadUrl.href;
@@ -505,6 +510,12 @@ function initializePurchaseOrder() {
     form.addEventListener('submit', async function (event) {
         if (submitting || generated || uncertain) {
             event.preventDefault();
+            return;
+        }
+        if (config.useFarmasomaProviders && !document.getElementById('supplier_rfc').value) {
+            event.preventDefault();
+            supplierInput.setCustomValidity('Selecciona un proveedor autorizado en Farmasoma.');
+            supplierInput.reportValidity();
             return;
         }
         syncDeliveryFields();

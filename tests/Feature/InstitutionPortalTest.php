@@ -54,6 +54,27 @@ class InstitutionPortalTest extends TestCase
             ->assertViewHas('requests', fn ($rows) => $rows->count() === 2 && $rows->every(fn ($row) => $row['type'] === 'antibioticos'));
     }
 
+    public function test_preparation_refresh_respects_the_visible_hospitals_and_status_filter(): void
+    {
+        $url = route('admin.solicitudes.index', ['institution_hospital' => 1, 'tipo' => 'nutricionales', 'estado' => 'preparacion']);
+        $headers = ['X-Preparation-Refresh' => '1'];
+        DB::table('solicituds')->where('id', 11)->update(['estado' => 'aprobada']);
+
+        $snapshot = $this->get($url, $headers)->assertOk()
+            ->assertHeader('X-Preparation-Snapshot', '1')
+            ->assertSee('data-preparation-key="nutricionales:11:11"', false)
+            ->assertDontSee('data-preparation-key="nutricionales:12:12"', false)
+            ->assertDontSee('data-request-process-form', false)
+            ->assertDontSee('<thead', false);
+
+        $conditionalHeaders = $headers + ['If-None-Match' => $snapshot->headers->get('ETag')];
+        $this->get($url, $conditionalHeaders)->assertStatus(304);
+
+        DB::table('solicituds')->where('id', 11)->update(['estado' => 'entregada']);
+        $this->get($url, $conditionalHeaders)->assertOk()
+            ->assertDontSee('data-preparation-key="nutricionales:11:11"', false);
+    }
+
     public function test_quotations_are_readable_for_both_hospitals_but_foreign_ids_and_writes_are_denied(): void
     {
         $this->get(route('admin.solicitudes.cotizacion.index'))->assertOk()

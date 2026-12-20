@@ -28,11 +28,14 @@
     @endif
 
     <form method="POST" action="{{ route('admin.nutricionales.stocks.registrarIngreso') }}"
+        data-inventory-entry data-selected-presentation="{{ old('nutrition_medicine_presentation_id', request('presentation_id')) }}"
         class="bg-white rounded-lg shadow p-6 space-y-6">
         @csrf
 
         <input type="hidden" name="laboratory_id" value="{{ $laboratoryId }}">
         <input type="hidden" name="warehouse_id" value="{{ $warehouseId }}">
+
+        <script type="application/json" data-inventory-catalogs>@json($barcodeCatalogs)</script>
 
         <div class="bg-blue-50 border border-blue-200 text-blue-800 rounded p-3 text-sm">
             Si el lote ya existe para la misma presentación, se sumarán los frascos al inventario existente.
@@ -42,7 +45,7 @@
         {{-- SELECCIÓN --}}
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">
+                <label for="catalog-select" class="block text-sm font-medium text-gray-700 mb-1">
                     Medicamento
                 </label>
 
@@ -57,7 +60,11 @@
             </div>
 
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">
+                <x-barcode-field id="inventory_barcode" lookup />
+            </div>
+
+            <div class="md:col-span-2">
+                <label for="presentation-select" class="block text-sm font-medium text-gray-700 mb-1">
                     Presentación
                 </label>
 
@@ -75,7 +82,7 @@
                     Lote
                 </label>
 
-                <input type="text" name="lote" class="w-full rounded border-gray-300" required>
+                <input type="text" name="lote" value="{{ old('lote') }}" class="w-full rounded border-gray-300" required>
             </div>
 
             <div>
@@ -83,7 +90,7 @@
                     Caducidad
                 </label>
 
-                <input type="date" name="caducidad" class="w-full rounded border-gray-300" required>
+                <input type="date" name="caducidad" value="{{ old('caducidad') }}" class="w-full rounded border-gray-300" required>
             </div>
         </div>
 
@@ -95,7 +102,7 @@
                 </label>
 
                 <input type="number" step="0.01" min="0.01" name="frascos_ingresados" id="frascos-input"
-                    class="w-full rounded border-gray-300" required>
+                    value="{{ old('frascos_ingresados') }}" class="w-full rounded border-gray-300" required>
             </div>
 
             <div>
@@ -103,7 +110,7 @@
                     ML por frasco
                 </label>
 
-                <input type="text" id="ml-por-frasco" class="w-full rounded border-gray-200 bg-gray-100" readonly>
+                <input type="text" id="contenido-por-frasco" class="w-full rounded border-gray-200 bg-gray-100" readonly>
             </div>
 
             <div>
@@ -111,7 +118,7 @@
                     Total ML
                 </label>
 
-                <input type="text" id="ml-total" class="w-full rounded border-gray-200 bg-gray-100" readonly>
+                <input type="text" id="contenido-total" class="w-full rounded border-gray-200 bg-gray-100" readonly>
             </div>
         </div>
 
@@ -121,7 +128,7 @@
                 Fecha ingreso
             </label>
 
-            <input type="date" name="fecha_ingreso" value="{{ now()->format('Y-m-d') }}"
+            <input type="date" name="fecha_ingreso" value="{{ old('fecha_ingreso', now()->format('Y-m-d')) }}"
                 class="w-full rounded border-gray-300">
         </div>
 
@@ -131,7 +138,7 @@
                     Número de factura
                 </label>
 
-                <input type="text" name="numero_factura" class="w-full rounded border-gray-300">
+                <input type="text" name="numero_factura" value="{{ old('numero_factura') }}" class="w-full rounded border-gray-300">
             </div>
 
             {{-- NOTAS --}}
@@ -140,7 +147,7 @@
                     Notas
                 </label>
 
-                <textarea name="notes" rows="3" class="w-full rounded border-gray-300"></textarea>
+                <textarea name="notes" rows="3" class="w-full rounded border-gray-300">{{ old('notes') }}</textarea>
             </div>
         </div>
 
@@ -150,79 +157,4 @@
             </button>
         </div>
     </form>
-
-    @push('js')
-        <script>
-            const catalogs = @json($catalogs);
-            const preselectedPresentationId = "{{ request('presentation_id') }}";
-
-            const catalogSelect = document.getElementById('catalog-select');
-            const presentationSelect = document.getElementById('presentation-select');
-
-            const mlPorFrascoInput = document.getElementById('ml-por-frasco');
-            const frascosInput = document.getElementById('frascos-input');
-            const mlTotalInput = document.getElementById('ml-total');
-
-            function cargarPresentaciones(catalogId, selectedPresentationId = null) {
-                const catalog = catalogs.find(c => c.id == catalogId);
-
-                presentationSelect.innerHTML = '<option value="">Seleccionar...</option>';
-                mlPorFrascoInput.value = '';
-                mlTotalInput.value = '';
-
-                if (!catalog) return;
-
-                catalog.presentations.forEach(p => {
-                    const selected = selectedPresentationId && p.id == selectedPresentationId ? 'selected' : '';
-
-                    presentationSelect.innerHTML += `
-                        <option value="${p.id}" data-ml="${p.presentacion_ml}" ${selected}>
-                            ${p.denominacion_comercial} - ${p.presentacion ?? ''}
-                        </option>
-                    `;
-                });
-
-                if (selectedPresentationId) {
-                    actualizarPresentacion();
-                }
-            }
-
-            function actualizarPresentacion() {
-                const option = presentationSelect.selectedOptions[0];
-                const ml = option?.dataset?.ml || 0;
-
-                mlPorFrascoInput.value = ml;
-                actualizarML();
-            }
-
-            function actualizarML() {
-                const frascos = parseFloat(frascosInput.value) || 0;
-                const ml = parseFloat(mlPorFrascoInput.value) || 0;
-
-                mlTotalInput.value = (frascos * ml).toFixed(2);
-            }
-
-            catalogSelect.addEventListener('change', () => {
-                cargarPresentaciones(catalogSelect.value);
-            });
-
-            presentationSelect.addEventListener('change', actualizarPresentacion);
-            frascosInput.addEventListener('input', actualizarML);
-
-            function precargarDesdeIndex() {
-                if (!preselectedPresentationId) return;
-
-                const catalog = catalogs.find(c =>
-                    c.presentations.some(p => p.id == preselectedPresentationId)
-                );
-
-                if (!catalog) return;
-
-                catalogSelect.value = catalog.id;
-                cargarPresentaciones(catalog.id, preselectedPresentationId);
-            }
-
-            precargarDesdeIndex();
-        </script>
-    @endpush
 </x-admin-layout>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Integrations\PurchaseOrders\SupplierSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -21,6 +22,8 @@ class SupplierController extends Controller
         'bank_cover',
         'additional_document',
     ];
+
+    public function __construct(private SupplierSyncService $farmasoma) {}
 
     public function index(Request $request): View
     {
@@ -58,12 +61,14 @@ class SupplierController extends Controller
             'search',
             'category',
             'status'
-        ));
+        ) + ['farmasomaConfigured' => $this->farmasoma->buyerId() > 0]);
     }
 
     public function create(): View
     {
-        return view('admin.suppliers.create', $this->formViewData(new Supplier()));
+        return view('admin.suppliers.create', $this->formViewData(new Supplier([
+            'assigned_buyer_id' => $this->farmasoma->buyerId() ?: null,
+        ])));
     }
 
     public function store(Request $request): RedirectResponse
@@ -78,9 +83,7 @@ class SupplierController extends Controller
 
         $this->storeDocuments($supplier, $documents);
 
-        return redirect()
-            ->route('admin.suppliers.show', $supplier)
-            ->with('success', 'Proveedor registrado correctamente.');
+        return $this->afterSave($supplier, 'Proveedor registrado en MezclasPro.');
     }
 
     public function show(Supplier $supplier): View
@@ -90,7 +93,10 @@ class SupplierController extends Controller
             'assignedBuyer:id,name,lastname,username',
         ]);
 
-        return view('admin.suppliers.show', compact('supplier'));
+        return view('admin.suppliers.show', compact('supplier') + [
+            'farmasomaConfigured' => $this->farmasoma->buyerId() === (int) $supplier->assigned_buyer_id
+                && $this->farmasoma->buyerId() > 0,
+        ]);
     }
 
     public function edit(Supplier $supplier): View
@@ -106,17 +112,54 @@ class SupplierController extends Controller
         $supplier->update(Arr::except($validated, self::DOCUMENT_FIELDS));
         $this->storeDocuments($supplier, $documents);
 
-        return redirect()
-            ->route('admin.suppliers.show', $supplier)
-            ->with('success', 'Proveedor actualizado correctamente.');
+        return $this->afterSave($supplier, 'Proveedor actualizado en MezclasPro.');
+    }
+
+    public function importFromFarmasoma(): RedirectResponse
+    {
+        $result = $this->farmasoma->pull();
+        $redirect = redirect()->route('admin.suppliers.index');
+
+        return isset($result['error'])
+            ? $redirect->with('supplier_sync_warning', $result['error'])
+            : $redirect->with('supplier_sync_success', "Farmasoma: {$result['imported']} proveedores nuevos y {$result['matched']} fichas vinculadas.");
+    }
+
+    public function sendToFarmasoma(Supplier $supplier): RedirectResponse
+    {
+        $error = $this->farmasoma->push($supplier);
+
+        return redirect()->route('admin.suppliers.show', $supplier)
+            ->with($error ? 'supplier_sync_warning' : 'supplier_sync_success', $error ?: 'Proveedor confirmado en Farmasoma.');
+    }
+
+    private function afterSave(Supplier $supplier, string $message): RedirectResponse
+    {
+        $redirect = redirect()->route('admin.suppliers.show', $supplier)->with('success', $message);
+        if (! $supplier->farmasoma_provider_id && $this->farmasoma->buyerId() > 0
+            && (int) $supplier->assigned_buyer_id === $this->farmasoma->buyerId()) {
+            $error = $this->farmasoma->push($supplier);
+            $redirect->with($error ? 'supplier_sync_warning' : 'supplier_sync_success', $error ?: 'Proveedor confirmado en Farmasoma.');
+        }
+
+        return $redirect;
     }
 
     private function validatedData(Request $request, ?Supplier $supplier = null): array
     {
+        if (is_string($request->input('rfc'))) {
+            $request->merge(['rfc' => Str::upper(trim($request->input('rfc')))]);
+        }
+        $buyerId = match (true) {
+            $supplier === null => $this->farmasoma->buyerId(),
+            $supplier->farmasoma_link_id !== null => (int) $supplier->assigned_buyer_id,
+            default => 0,
+        };
         $validated = $request->validate([
             'assigned_buyer_id' => [
                 'required',
                 Rule::exists('users', 'id')->where(fn ($query) => $query->whereNull('hospital_id')),
+                ...($buyerId ? [Rule::in([$buyerId])] : []),
             ],
             'name' => ['required', 'string', 'max:255'],
             'commercial_name' => ['nullable', 'string', 'max:255'],
@@ -125,6 +168,7 @@ class SupplierController extends Controller
                 'string',
                 'max:20',
                 Rule::unique('suppliers', 'rfc')->ignore($supplier),
+                ...($supplier?->farmasoma_link_id ? [Rule::in([$supplier->rfc])] : []),
             ],
             'contact_name' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:40'],
@@ -186,12 +230,15 @@ class SupplierController extends Controller
 
     private function formViewData(Supplier $supplier): array
     {
+        $buyerId = $supplier->farmasoma_link_id || ! $supplier->exists ? $supplier->assigned_buyer_id : null;
+
         return [
             'supplier' => $supplier,
             'statuses' => Supplier::statuses(),
             'buyers' => User::query()
                 ->whereNull('hospital_id')
                 ->where('is_active', true)
+                ->when($buyerId, fn ($query) => $query->whereKey($buyerId))
                 ->orderBy('name')
                 ->orderBy('lastname')
                 ->get(['id', 'name', 'lastname', 'username']),

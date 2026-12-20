@@ -47,19 +47,29 @@
                             <x-purchase-order-field id="supplier" label="Proveedor" autocomplete="off" placeholder="Buscar por nombre o RFC" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="po-supplier-options" aria-expanded="false" required />
                             <button type="button" id="po-supplier-toggle" aria-label="Mostrar proveedores registrados" aria-haspopup="listbox" aria-controls="po-supplier-options" aria-expanded="false"></button>
                         </div>
+                        @if ($providerCatalogFeedback ?? null)
+                            <small role="status">{{ $providerCatalogFeedback }}</small>
+                        @elseif ($useFarmasomaProviders)
+                            <small>Selecciona un proveedor autorizado en Farmasoma.</small>
+                        @endif
+                        @if (\App\Support\AdminMenuAccess::allows(auth()->user(), 'menu.proveedores', auth()->user()?->can('oncologicos_laboratory_index') ?? false)
+                            && (auth()->user()?->hasRole('Super Admin') || auth()->user()?->canAny(['menu.proveedores', 'oncologicos_laboratory_index'])))
+                            <a class="block text-sm text-blue-700 underline"
+                                href="{{ route('admin.suppliers.create') }}" target="_blank" rel="noopener">Alta de proveedor (nueva pestaña)</a>
+                        @endif
                     </td></tr>
-                    <tr><th><label for="supplier_rfc">RFC:</label></th><td><x-purchase-order-field id="supplier_rfc" label="RFC del proveedor" /></td></tr>
-                    <tr><th><label for="supplier_bank_details">Datos bancarios:</label></th><td><x-purchase-order-field id="supplier_bank_details" label="Datos bancarios" type="textarea" /></td></tr>
-                    <tr><th><label for="supplier_address">Dirección:</label></th><td><x-purchase-order-field id="supplier_address" label="Dirección del proveedor" type="textarea" /></td></tr>
-                    <tr><th><label for="supplier_contact">Contacto:</label></th><td><x-purchase-order-field id="supplier_contact" label="Contacto del proveedor" /></td></tr>
-                    <tr><th><label for="supplier_phone">Teléfono:</label></th><td><x-purchase-order-field id="supplier_phone" label="Teléfono del proveedor" /></td></tr>
+                    <tr><th><label for="supplier_rfc">RFC:</label></th><td><x-purchase-order-field id="supplier_rfc" label="RFC del proveedor" :readonly="$useFarmasomaProviders" /></td></tr>
+                    <tr><th><label for="supplier_bank_details">Datos bancarios:</label></th><td><x-purchase-order-field id="supplier_bank_details" label="Datos bancarios" type="textarea" :readonly="$useFarmasomaProviders" /></td></tr>
+                    <tr><th><label for="supplier_address">Dirección:</label></th><td><x-purchase-order-field id="supplier_address" label="Dirección del proveedor" type="textarea" :readonly="$useFarmasomaProviders" /></td></tr>
+                    <tr><th><label for="supplier_contact">Contacto:</label></th><td><x-purchase-order-field id="supplier_contact" label="Contacto del proveedor" :readonly="$useFarmasomaProviders" /></td></tr>
+                    <tr><th><label for="supplier_phone">Teléfono:</label></th><td><x-purchase-order-field id="supplier_phone" label="Teléfono del proveedor" :readonly="$useFarmasomaProviders" /></td></tr>
                 </table>
             </td><td>
                 <table class="po-info-table po-quotation-fields">
                     <tr><th><label for="quotation_number">No. Cotización:</label></th><td><x-purchase-order-field id="quotation_number" label="Número de cotización" /></td></tr>
                     <tr><th><label for="order_type">Tipo:</label></th><td><x-purchase-order-field id="order_type" label="Tipo de orden" :value="\App\Models\Oncologicos\LaboratoryPurchaseOrder::orderTypeForDestination($selectedInventoryDestination)" :restore="false" readonly placeholder="Selecciona subalmacén" /></td></tr>
                     <tr><th><label for="supplier_email">E-mail:</label></th><td><x-purchase-order-field id="supplier_email" label="Correo electrónico del proveedor" type="email" /></td></tr>
-                    <tr><th><label for="supplier_fax">Fax:</label></th><td><x-purchase-order-field id="supplier_fax" label="Fax del proveedor" value="N/A" /></td></tr>
+                    <tr><th><label for="supplier_fax">Fax:</label></th><td><x-purchase-order-field id="supplier_fax" label="Fax del proveedor" :value="$useFarmasomaProviders ? '' : 'N/A'" /></td></tr>
                 </table>
             </td></tr></table>
         </div>

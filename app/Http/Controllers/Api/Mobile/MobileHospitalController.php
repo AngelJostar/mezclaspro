@@ -81,19 +81,7 @@ class MobileHospitalController extends Controller
                     'submission_key' => $data['submission_key'], 'category' => $data['category'], 'items' => $items,
                     'patient_name' => $result['patient_name'], 'observations' => $data['observations'] ?? null,
                     'capture_data' => ['clinical_data' => $result['clinical_data'], 'pricing_snapshot' => $result['pricing_snapshot']]]);
-                $recipients = $user->hospital->salespeople()->activeSalespeople()->get();
-                if ($user->hospital->laboratory_id) {
-                    $central = User::where('is_active', true)->whereHas('personnelProfile', fn ($q) => $q->where('laboratory_id', $user->hospital->laboratory_id)->where('employment_status', 'hired'))
-                        ->get()->filter(fn ($u) => !$u->isSalesperson() && !$u->hasAnyRole(['Cliente', 'Institucion']) && RequestQuotation::canCreate($u, $record->category));
-                    $recipients = $recipients->concat($central);
-                }
-                foreach ($recipients->unique('id') as $recipient) {
-                    if ($recipient->isBlockedByOrganization()) continue;
-                    $recipient->notifications()->create(['id' => (string) \Illuminate\Support\Str::uuid(), 'type' => 'hospital_quotation_request',
-                        'data' => ['kind' => 'quotation_request_received', 'quotation_request_id' => $record->id,
-                            'title' => 'Nueva solicitud de cotización', 'message' => $record->folio.' · '.$user->hospital->name,
-                            'url' => route('admin.solicitudes.cotizacion.hospital-requests.index')]]);
-                }
+                app(\App\Services\HospitalQuotationRequestNotifier::class)->notify($user->hospital, $record);
                 return $record;
             });
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {

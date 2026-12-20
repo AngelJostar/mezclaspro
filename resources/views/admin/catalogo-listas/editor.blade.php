@@ -74,7 +74,11 @@
                     {{ $list ? 'Editar lista' : 'Nueva lista' }}{{ $isBackupList ? ' de respaldo' : '' }} - {{ $categories[$category]['label'] }}
                 </h2>
                 <p class="text-sm text-gray-500">
-                    Captura el precio antes de IVA por frasco; el precio por {{ $usesMilligrams ? 'miligramo' : 'mililitro' }} se calcula automaticamente.
+                    @if ($usesMilligrams)
+                        Captura el precio antes de IVA por frasco. El precio por miligramo se calcula automáticamente.
+                    @else
+                        Captura el precio antes de IVA por frasco o por mililitro. El sistema calcula el equivalente según el volumen de la presentación.
+                    @endif
                 </p>
             </div>
 
@@ -515,7 +519,8 @@
                                                 <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-xs font-semibold text-gray-500">$</span>
                                                 <input type="number" min="0" step="0.0001"
                                                     @if ($usesMedicineCatalog) name="medicamentos[{{ $rowIndex }}][precio]" @endif
-                                                    class="price-bottle-input w-32 rounded border-gray-300 pl-7 text-right text-xs"
+                                                    @readonly(! $usesMilligrams && $unitAmount <= 0)
+                                                    class="price-bottle-input w-32 rounded border-gray-300 pl-7 text-right text-xs read-only:bg-gray-50"
                                                     value="{{ number_format($initialBottle, 4, '.', '') }}">
                                             </div>
                                         </td>
@@ -531,8 +536,9 @@
                                                 @else
                                                     <input type="number" min="0" step="0.0001"
                                                         name="items[{{ $rowIndex }}][precio_ml]"
-                                                        class="price-derived-input w-32 rounded border-gray-200 bg-gray-50 pl-7 text-right text-xs"
-                                                        value="{{ number_format($initialUnitPrice, 4, '.', '') }}" readonly>
+                                                        class="price-derived-input w-32 rounded border-gray-300 pl-7 text-right text-xs"
+                                                        aria-label="Precio por mililitro de {{ $productName }} - {{ $presentationName }}"
+                                                        value="{{ number_format($initialUnitPrice, 4, '.', '') }}">
                                                 @endif
                                             </div>
                                         </td>
@@ -596,6 +602,7 @@
             @include('admin.catalogo-listas.partials.column-filter-script')
 
             document.addEventListener('DOMContentLoaded', function() {
+                @include('admin.catalogo-listas.partials.price-input-script')
                 const search = document.getElementById('priceEditorSearch');
                 const rows = Array.from(document.querySelectorAll('.price-editor-row'));
                 const selectAll = document.getElementById('priceEditorSelectAll');
@@ -635,18 +642,6 @@
                     .normalize('NFD')
                     .replace(/[\u0300-\u036f]/g, '')
                     .trim();
-
-                const calculateRow = (row) => {
-                    const bottle = Number(row.querySelector('.price-bottle-input')?.value || 0);
-                    const unitAmount = Number(row.dataset.unitAmount || 0);
-                    const result = row.querySelector('.price-derived-input');
-
-                    if (!result) {
-                        return;
-                    }
-
-                    result.value = unitAmount > 0 ? (bottle / unitAmount).toFixed(4) : '0.0000';
-                };
 
                 const syncRowSelection = (row) => {
                     const selection = row.querySelector('.price-editor-selection');
@@ -746,28 +741,19 @@
                 };
 
                 rows.forEach((row) => {
-                    const bottle = row.querySelector('.price-bottle-input');
                     const selection = row.querySelector('.price-editor-selection');
 
                     row.dataset.searchMatch = '1';
 
-                    bottle?.addEventListener('input', () => {
-                        calculateRow(row);
-
-                        if (Number(bottle.value || 0) > 0 && selection && !selection.checked) {
-                            selection.checked = true;
-                            syncRowSelection(row);
-                            syncSelectAll();
-                        }
-                    });
-                    selection?.addEventListener('change', () => {
+                    const syncSelection = () => {
                         syncRowSelection(row);
                         syncSelectAll();
-                    });
+                    };
+                    bindPriceInputs(row, syncSelection);
+                    selection?.addEventListener('change', syncSelection);
                     row.querySelectorAll('.charge-method-input').forEach((input) => {
                         input.addEventListener('change', syncChargeBySelectAll);
                     });
-                    calculateRow(row);
                     syncRowSelection(row);
                 });
 
@@ -776,6 +762,7 @@
                     tableId: 'priceEditorTable',
                     rowSelector: '.price-editor-row',
                     triggerSelector: '.js-price-editor-column-filter',
+                    applySearch: true,
                     onChange: applyRowVisibility,
                 });
 

@@ -96,7 +96,7 @@
                 <tr>
                     <td style="border: none; border-top: 1px solid black; font-weight: bold">
                         Fecha de envío:
-                        <span>{{ date('d-m-Y', strtotime($solicitud_detalles->solicitud_detail['fecha_hora_entrega'])) }}</span>
+                        <span>{{ \App\Support\DocumentDate::format($solicitud_detalles->solicitud_detail['fecha_hora_entrega'] ?? null) }}</span>
                     </td>
                     <td style="text-align: right; border: none; border-top: 1px solid black;">DOMICILIO CLIENTE
                         RECEPTOR:</td>
@@ -130,7 +130,7 @@
                     <td>{{ $solicitud_detalles->solicitud_patient['nombre_paciente'] }}
                         {{ $solicitud_detalles->solicitud_patient['apellidos_paciente'] }}</td>
                     <td style="text-align: center">
-                        {{ date('d-m-Y', strtotime($solicitud_detalles->solicitud_patient['fecha_nacimiento'])) }}</td>
+                        {{ \App\Support\DocumentDate::format($solicitud_detalles->solicitud_patient['fecha_nacimiento'] ?? null) }}</td>
                     <td style="text-align: center">{{ $solicitud_detalles->solicitud_patient['edad'] }}</td>
                     <td style="text-align: center">{{ $solicitud_detalles->solicitud_patient['sexo'] }}</td>
                     <td style="text-align: center">S/D</td>
@@ -194,6 +194,8 @@
                             $vol_total = (float) ($solicitud_detalles->solicitud_detail['volumen_total'] ?? 0);
                         }
                         $lote = $solicitud_detalles->lote ?? '';
+                        $inputs_solicitud = collect($inputs_solicitud)
+                            ->filter([\App\Support\NutritionComponentVolume::class, 'isUsed']);
 
                         // Acumulador de totales de costo
                         $total = 0.0;
@@ -358,11 +360,7 @@
                     <td style="padding-left: 5px">
                         <strong>FECHA/HORA DE PREPARACIÓN:
 
-                            @if ($solicitud_detalles->fecha_hora_preparacion)
-                                {{ \Carbon\Carbon::parse($solicitud_detalles->fecha_hora_preparacion)->format('d-m-Y H:i') }}h
-                            @else
-                                â€”
-                            @endif
+                            {{ \App\Support\DocumentDate::format($solicitud_detalles->fecha_hora_preparacion, withTime: true) }}
 
                         </strong>
                     </td>
@@ -370,11 +368,7 @@
                     <td style="padding-left: 5px">
                         <strong>FECHA/HORA LÍMITE DE USO:
 
-                            @if ($solicitud_detalles->fecha_hora_limite_uso)
-                                {{ \Carbon\Carbon::parse($solicitud_detalles->fecha_hora_limite_uso)->format('d-m-Y H:i') }}h
-                            @else
-                                â€”
-                            @endif
+                            {{ \App\Support\DocumentDate::format($solicitud_detalles->fecha_hora_limite_uso, withTime: true) }}
 
                         </strong>
                     </td>

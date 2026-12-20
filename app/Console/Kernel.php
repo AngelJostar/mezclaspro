@@ -24,6 +24,10 @@ class Kernel extends ConsoleKernel
         $schedule->command('inventory:expire-remainders')
             ->everyFiveMinutes()
             ->withoutOverlapping();
+        $schedule->command('suppliers:import-farmasoma')
+            ->everyFifteenMinutes()
+            ->when(fn () => (int) config('services.purchase_orders.supplier_buyer_id') > 0)
+            ->withoutOverlapping();
     }
 
     /**

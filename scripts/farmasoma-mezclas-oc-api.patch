@@ -1,0 +1,455 @@
+diff --git a/.env.example b/.env.example
+index 211a389..1aa6b08 100644
+--- a/.env.example
++++ b/.env.example
+@@ -86,3 +86,6 @@ CAMERA_RECORDER_HLS_URL=http://127.0.0.1:8888
+ # Si se omite, se usa storage/app/camera-recorder/mediamtx.local.yml.
+ # CAMERA_RECORDER_CONFIG_PATH=
+ CAMERA_RECORDER_READY_ATTEMPTS=20
++
++MEZCLAS_PURCHASE_ORDERS_TOKEN=
++MEZCLAS_PURCHASE_ORDERS_WAREHOUSES='{}'
+diff --git a/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php b/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php
+new file mode 100644
+index 0000000..ff76096
+--- /dev/null
++++ b/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php
+@@ -0,0 +1,56 @@
++<?php
++
++namespace App\Console\Commands;
++
++use App\Models\User;
++use Illuminate\Console\Command;
++use Illuminate\Database\UniqueConstraintViolationException;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++
++class LinkMezclasPurchaseOrderBuyer extends Command
++{
++    protected $signature = 'mezclas:link-buyer {mezclasUserId} {farmasomaEmail}';
++
++    protected $description = 'Vincula una cuenta de MezclasPro con su cuenta de compras en Farmasoma.';
++
++    public function handle(): int
++    {
++        $mezclasUserId = (string) $this->argument('mezclasUserId');
++        if (! preg_match('/\A[1-9]\d{0,18}\z/', $mezclasUserId)) {
++            $this->error('Indica el ID numérico de la cuenta en MezclasPro.');
++
++            return self::FAILURE;
++        }
++
++        $email = Str::lower(trim((string) $this->argument('farmasomaEmail')));
++        $buyer = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
++
++        if (! $buyer?->canAccessBuyerSubrole('purchases') || ! $buyer->canNavigateTo('procurement.orders.create')) {
++            $this->error('La cuenta en Farmasoma debe estar activa y contar con el permiso Nueva OC.');
++
++            return self::FAILURE;
++        }
++
++        try {
++            DB::table('mezclas_purchase_order_buyers')->insert([
++                'mezclas_user_id' => $mezclasUserId,
++                'buyer_id' => $buyer->getKey(),
++                'created_at' => now(),
++            ]);
++        } catch (UniqueConstraintViolationException) {
++            $existingBuyerId = DB::table('mezclas_purchase_order_buyers')
++                ->where('mezclas_user_id', $mezclasUserId)->value('buyer_id');
++
++            if ((string) $existingBuyerId !== (string) $buyer->getKey()) {
++                $this->error('Una de las cuentas ya tiene otro vínculo.');
++
++                return self::FAILURE;
++            }
++        }
++
++        $this->info("Cuenta de MezclasPro {$mezclasUserId} vinculada con la cuenta {$buyer->getKey()} de Farmasoma.");
++
++        return self::SUCCESS;
++    }
++}
+diff --git a/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+new file mode 100644
+index 0000000..134dafd
+--- /dev/null
++++ b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+@@ -0,0 +1,249 @@
++<?php
++
++namespace App\Http\Controllers\Integrations;
++
++use App\Http\Controllers\Controller;
++use App\Models\Company;
++use App\Models\Provider;
++use App\Models\PurchaseOrder;
++use App\Models\User;
++use Brick\Math\BigDecimal;
++use Brick\Math\RoundingMode;
++use Illuminate\Database\UniqueConstraintViolationException;
++use Illuminate\Http\JsonResponse;
++use Illuminate\Http\Request;
++use Illuminate\Support\Arr;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++use Illuminate\Validation\ValidationException;
++
++class MezclasPurchaseOrderController extends Controller
++{
++    public function __invoke(Request $request): JsonResponse
++    {
++        $token = (string) config('mezclas_purchase_orders.token');
++
++        if ($token === '') {
++            return response()->json(['message' => 'La recepción de órdenes de MezclasPro está desactivada.'], 503);
++        }
++
++        if (! hash_equals($token, (string) $request->bearerToken())) {
++            return response()->json(['message' => 'El token de MezclasPro no es válido.'], 401);
++        }
++
++        if (! $request->isJson() || $request->query->count() !== 0) {
++            return response()->json(['message' => 'Envía la orden como JSON en el cuerpo de la solicitud.'], 415);
++        }
++
++        $amount = ['required', 'string', 'regex:/\A\d{1,12}(?:\.\d{1,2})?\z/'];
++        $data = $request->validate([
++            'external_id' => ['required', 'string', 'regex:/\A[1-9]\d{0,18}\z/'],
++            'external_folio' => ['required', 'string', 'max:100'],
++            'creator_id' => ['required', 'string', 'regex:/\A[1-9]\d{0,18}\z/'],
++            'creator_username' => ['required', 'string', 'max:255'],
++            'company_rfc' => ['required', 'string', 'max:20'],
++            'provider_rfc' => ['required', 'string', 'max:20'],
++            'warehouse' => ['required', 'string', 'max:255'],
++            'created_on' => ['required', 'date_format:Y-m-d'],
++            'delivery_date' => ['required', 'date_format:Y-m-d'],
++            'due_date' => ['required', 'date_format:Y-m-d'],
++            'is_credit' => ['required', 'boolean'],
++            'credit_days' => ['nullable', 'integer', 'between:1,366', 'required_if:is_credit,true'],
++            'reference' => ['nullable', 'string', 'max:255'],
++            'payment_concept' => ['nullable', 'string', 'max:255'],
++            'observations' => ['nullable', 'string', 'max:10000'],
++            'subtotal' => $amount,
++            'discount' => $amount,
++            'tax_rate' => [...$amount, 'numeric', 'max:100'],
++            'tax_amount' => $amount,
++            'total' => $amount,
++            'items' => ['required', 'array', 'list', 'min:1', 'max:500'],
++            'items.*' => ['required', 'array:article,quantity,unit_price'],
++            'items.*.article' => ['required', 'string', 'max:255'],
++            'items.*.quantity' => ['required', 'string', 'regex:/\A\d{1,10}(?:\.\d{1,2})?\z/', 'numeric', 'gt:0'],
++            'items.*.unit_price' => $amount,
++        ], [
++            'provider_rfc.required' => 'Captura el RFC del proveedor en MezclasPro.',
++            'items.*.quantity.regex' => 'Farmasoma admite cantidades con hasta dos decimales por partida.',
++            'items.*.article.max' => 'La descripción de la partida supera los 255 caracteres admitidos por Farmasoma.',
++        ]);
++
++        $buyerId = DB::table('mezclas_purchase_order_buyers')
++            ->where('mezclas_user_id', $data['creator_id'])
++            ->value('buyer_id');
++        if ($buyerId === null) {
++            return response()->json(['message' => 'Vincula la cuenta de MezclasPro con una cuenta de compras en Farmasoma.'], 403);
++        }
++
++        $buyer = User::query()->find($buyerId);
++        if (! $buyer?->canAccessBuyerSubrole('purchases') || ! $buyer->canNavigateTo('procurement.orders.create')) {
++            return response()->json(['message' => 'La cuenta vinculada en Farmasoma requiere acceso para crear órdenes de compra.'], 403);
++        }
++
++        $data['company_rfc'] = Str::upper($data['company_rfc']);
++        $data['provider_rfc'] = Str::upper($data['provider_rfc']);
++        $data['creator_username'] = Str::lower($data['creator_username']);
++        $data['is_credit'] = $request->boolean('is_credit');
++        $data['credit_days'] = $data['is_credit'] ? (int) $data['credit_days'] : null;
++        $data += ['reference' => null, 'payment_concept' => null, 'observations' => null];
++        $data['items'] = $this->validateTotals($data);
++
++        $folio = 'OC-MP-'.$data['external_id'];
++        $fingerprint = $this->fingerprint(Arr::except($data, ['creator_username']));
++
++        try {
++            return DB::transaction(function () use ($data, $buyer, $folio, $fingerprint) {
++                $existing = PurchaseOrder::query()->where('folio', $folio)->first();
++                if ($existing) {
++                    return $this->replay($existing, $buyer, $data, $fingerprint);
++                }
++
++                $allOrders = $buyer->canManageAllRecordsIn('procurement');
++                $company = Company::query()
++                    ->whereRaw('UPPER(TRIM(rfc)) = ?', [$data['company_rfc']])
++                    ->when(! $allOrders, fn ($query) => $query->whereIn('name', $buyer->authorizedCompanyNames()))
++                    ->first();
++
++                if (! $company) {
++                    throw ValidationException::withMessages([
++                        'company_rfc' => 'El RFC de facturación debe corresponder a una empresa autorizada en Farmasoma.',
++                    ]);
++                }
++
++                $providers = Provider::query()
++                    ->whereRaw('UPPER(TRIM(rfc)) = ?', [$data['provider_rfc']])
++                    ->when(! $allOrders, fn ($query) => $query->where('buyer_id', $buyer->id))
++                    ->limit(2)->get();
++
++                if ($providers->count() !== 1) {
++                    throw ValidationException::withMessages([
++                        'provider_rfc' => 'El RFC del proveedor debe identificar un único proveedor autorizado en Farmasoma.',
++                    ]);
++                }
++
++                $warehouse = $this->resolveWarehouse($buyer, $company, $data['company_rfc'], $data['warehouse']);
++                $order = new PurchaseOrder([
++                    ...Arr::only($data, [
++                        'created_on', 'delivery_date', 'due_date', 'is_credit', 'credit_days',
++                        'reference', 'payment_concept', 'observations', 'total',
++                    ]),
++                    'folio' => $folio,
++                    'buyer_id' => $buyer->id,
++                    'company_id' => $company->id,
++                    'provider_id' => $providers->first()->id,
++                    'warehouse' => $warehouse,
++                    'status' => 'sent',
++                    'receipt_status' => 'pending',
++                ]);
++                $order->mezclas_purchase_order = [
++                    ...Arr::only($data, ['external_id', 'external_folio', 'creator_id', 'creator_username', 'subtotal', 'discount', 'tax_rate', 'tax_amount']),
++                    'fingerprint' => $fingerprint,
++                ];
++                $order->save();
++                $order->items()->createMany($data['items']);
++                $order->auditLogs()->create([
++                    'user_id' => $buyer->id,
++                    'action' => 'sent',
++                    'description' => 'Orden recibida de MezclasPro y enviada a Finanzas para revisión.',
++                    'metadata' => Arr::only($data, ['external_id', 'external_folio', 'creator_id', 'creator_username']),
++                ]);
++
++                return $this->accepted($order, 201);
++            });
++        } catch (UniqueConstraintViolationException $exception) {
++            // Another request may have inserted the same folio while this one was in progress.
++            $existing = PurchaseOrder::query()->where('folio', $folio)->first();
++            if (! $existing) {
++                throw $exception;
++            }
++
++            return $this->replay($existing, $buyer, $data, $fingerprint);
++        }
++    }
++
++    private function resolveWarehouse(User $buyer, Company $company, string $companyRfc, string $sourceName): string
++    {
++        $aliases = config('mezclas_purchase_orders.warehouses');
++        $warehouse = $aliases[$companyRfc][$sourceName] ?? $sourceName;
++
++        $companyWarehouses = $company->warehouseList();
++        $authorizedWarehouses = $buyer->role === 'superadmin' ? [] : $buyer->authorizedWarehousesFor($company->name);
++
++        if (! in_array($warehouse, $companyWarehouses, true)
++            || ($authorizedWarehouses && ! in_array($warehouse, $authorizedWarehouses, true))) {
++            throw ValidationException::withMessages([
++                'warehouse' => 'El almacén debe coincidir con uno autorizado para esta empresa en Farmasoma.',
++            ]);
++        }
++
++        return $warehouse;
++    }
++
++    private function validateTotals(array &$data): array
++    {
++        $subtotal = BigDecimal::zero();
++        $items = [];
++
++        foreach ($data['items'] as $item) {
++            $quantity = BigDecimal::of($item['quantity'])->toScale(2);
++            $unitPrice = BigDecimal::of($item['unit_price'])->toScale(2);
++            $lineTotal = $quantity->multipliedBy($unitPrice)->toScale(2, RoundingMode::HalfUp);
++            $subtotal = $subtotal->plus($lineTotal);
++
++            $items[] = [
++                'article' => $item['article'],
++                'quantity' => (string) $quantity,
++                'unit_price' => (string) $unitPrice,
++                'line_total' => (string) $lineTotal,
++            ];
++        }
++
++        foreach (['subtotal', 'discount', 'tax_rate', 'tax_amount', 'total'] as $field) {
++            $data[$field] = (string) BigDecimal::of($data[$field])->toScale(2);
++        }
++
++        $discounted = $subtotal->minus($data['discount']);
++        $tax = $discounted->multipliedBy($data['tax_rate'])->dividedBy(100, 2, RoundingMode::HalfUp);
++
++        if ($discounted->isNegative() || ! $subtotal->isEqualTo($data['subtotal'])
++            || ! $tax->isEqualTo($data['tax_amount']) || ! $discounted->plus($tax)->isEqualTo($data['total'])) {
++            throw ValidationException::withMessages([
++                'total' => 'Los importes de la orden no coinciden con sus partidas, descuento e IVA.',
++            ]);
++        }
++
++        return $items;
++    }
++
++    private function fingerprint(array $data): string
++    {
++        ksort($data);
++
++        return hash('sha256', json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
++    }
++
++    private function replay(PurchaseOrder $order, User $buyer, array $data, string $fingerprint): JsonResponse
++    {
++        if (! isset($order->mezclas_purchase_order['creator_id'])) {
++            $fingerprint = $this->fingerprint(Arr::except($data, ['creator_id']));
++        }
++
++        if ((int) $order->buyer_id !== (int) $buyer->id
++            || ($order->mezclas_purchase_order['fingerprint'] ?? null) !== $fingerprint) {
++            return response()->json(['message' => 'El folio externo ya está registrado con datos distintos.'], 409);
++        }
++
++        return $this->accepted($order, 200);
++    }
++
++    private function accepted(PurchaseOrder $order, int $status): JsonResponse
++    {
++        return response()->json([
++            'purchase_order' => [
++                'id' => $order->id,
++                'folio' => $order->folio,
++                'status' => $order->status,
++            ],
++        ], $status);
++    }
++}
+diff --git a/app/Models/PurchaseOrder.php b/app/Models/PurchaseOrder.php
+index 720f5cc..1778c49 100644
+--- a/app/Models/PurchaseOrder.php
++++ b/app/Models/PurchaseOrder.php
+@@ -38,6 +38,7 @@ class PurchaseOrder extends Model
+             'credit_days' => 'integer',
+             'delivery_date' => 'date',
+             'total' => 'decimal:2',
++            'mezclas_purchase_order' => 'array',
+         ];
+     }
+ 
+diff --git a/config/mezclas_purchase_orders.php b/config/mezclas_purchase_orders.php
+new file mode 100644
+index 0000000..4612152
+--- /dev/null
++++ b/config/mezclas_purchase_orders.php
+@@ -0,0 +1,6 @@
++<?php
++
++return [
++    'token' => env('MEZCLAS_PURCHASE_ORDERS_TOKEN'),
++    'warehouses' => json_decode((string) env('MEZCLAS_PURCHASE_ORDERS_WAREHOUSES', '{}'), true) ?: [],
++];
+diff --git a/database/migrations/2026_12_14_000001_add_mezclas_purchase_order_to_purchase_orders_table.php b/database/migrations/2026_12_14_000001_add_mezclas_purchase_order_to_purchase_orders_table.php
+new file mode 100644
+index 0000000..dc14a7d
+--- /dev/null
++++ b/database/migrations/2026_12_14_000001_add_mezclas_purchase_order_to_purchase_orders_table.php
+@@ -0,0 +1,22 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('purchase_orders', function (Blueprint $table) {
++            $table->json('mezclas_purchase_order')->nullable();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('purchase_orders', function (Blueprint $table) {
++            $table->dropColumn('mezclas_purchase_order');
++        });
++    }
++};
+diff --git a/database/migrations/2026_12_14_000002_create_mezclas_purchase_order_buyers_table.php b/database/migrations/2026_12_14_000002_create_mezclas_purchase_order_buyers_table.php
+new file mode 100644
+index 0000000..6dc7621
+--- /dev/null
++++ b/database/migrations/2026_12_14_000002_create_mezclas_purchase_order_buyers_table.php
+@@ -0,0 +1,22 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('mezclas_purchase_order_buyers', function (Blueprint $table) {
++            $table->unsignedBigInteger('mezclas_user_id')->primary();
++            $table->foreignId('buyer_id')->unique()->constrained('users')->cascadeOnDelete();
++            $table->timestamp('created_at');
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('mezclas_purchase_order_buyers');
++    }
++};
+diff --git a/resources/views/finance/orders/print.blade.php b/resources/views/finance/orders/print.blade.php
+index 4808333..44e498e 100644
+--- a/resources/views/finance/orders/print.blade.php
++++ b/resources/views/finance/orders/print.blade.php
+@@ -62,11 +62,12 @@
+     </head>
+     <body>
+         @php
+-            $subtotal = (float) $order->total;
+-            $discount = 0;
++            $mezclas = $order->mezclas_purchase_order;
++            $subtotal = (float) ($mezclas['subtotal'] ?? $order->total);
++            $discount = (float) ($mezclas['discount'] ?? 0);
+             $subtotalWithDiscount = $subtotal - $discount;
+-            $iva = 0;
+-            $total = $subtotalWithDiscount + $iva;
++            $iva = (float) ($mezclas['tax_amount'] ?? 0);
++            $total = (float) $order->total;
+             $creditText = $order->is_credit
+                 ? 'CREDITO ' . $order->credit_days . ' DIAS A PARTIR FECHA DE SOLICITUD'
+                 : 'PENDIENTE DE PAGO';
+@@ -214,7 +215,7 @@
+                         <tr><td>SUBTOTAL ORDEN</td><td class="amount">${{ number_format($subtotal, 2) }}</td></tr>
+                         <tr><td>DESCUENTO</td><td class="amount">${{ number_format($discount, 2) }}</td></tr>
+                         <tr><td>SUBTOTAL CON DESC.</td><td class="amount">${{ number_format($subtotalWithDiscount, 2) }}</td></tr>
+-                        <tr><td>I.V.A. 16%</td><td class="amount">${{ number_format($iva, 2) }}</td></tr>
++                        <tr><td>I.V.A. {{ $mezclas['tax_rate'] ?? 16 }}%</td><td class="amount">${{ number_format($iva, 2) }}</td></tr>
+                         <tr><td class="grand">TOTAL</td><td class="amount grand">${{ number_format($total, 2) }}</td></tr>
+                     </table>
+                 </section>
+diff --git a/routes/api.php b/routes/api.php
+index 06195bb..459936d 100644
+--- a/routes/api.php
++++ b/routes/api.php
+@@ -1,7 +1,12 @@
+ <?php
+ 
++use App\Http\Controllers\Integrations\MezclasPurchaseOrderController;
+ use App\Http\Controllers\WhatsAppWebhookController;
+ use Illuminate\Support\Facades\Route;
+ 
+ Route::get('webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('whatsapp.verify');
+ Route::post('webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])->name('whatsapp.receive');
++
++Route::post('integrations/mezclas/purchase-orders', MezclasPurchaseOrderController::class)
++    ->middleware('throttle:30,1')
++    ->name('integrations.mezclas.purchase-orders.store');

@@ -20,12 +20,24 @@
                 <p class="mt-1 text-sm text-gray-500">Consulta y administra los proveedores registrados.</p>
             </div>
 
-            <a href="{{ route('admin.suppliers.create') }}"
-                class="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                Alta de proveedor
-            </a>
+            <div class="flex flex-wrap gap-2">
+                @if ($farmasomaConfigured)
+                    <form method="POST" action="{{ route('admin.suppliers.farmasoma.import') }}">
+                        @csrf
+                        <button type="submit" class="min-h-10 rounded-md border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                            Importar de Farmasoma
+                        </button>
+                    </form>
+                @endif
+                <a href="{{ route('admin.suppliers.create') }}"
+                    class="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    Alta de proveedor
+                </a>
+            </div>
         </header>
+
+        @include('admin.suppliers.partials.farmasoma-feedback')
 
         <div class="flex items-center justify-end py-3 text-sm font-semibold text-gray-500">
             {{ number_format($suppliers->total()) }} {{ $suppliers->total() === 1 ? 'proveedor' : 'proveedores' }}

@@ -79,7 +79,9 @@ Route::get('solicitudes/cotizacion', [RequestQuotationController::class, 'index'
     ->name('solicitudes.cotizacion.index');
 Route::get('solicitudes/cotizacion/opciones', [RequestQuotationController::class, 'options'])->name('solicitudes.cotizacion.options');
 Route::get('solicitudes/cotizacion/solicitudes-clientes', [\App\Http\Controllers\Admin\HospitalQuotationRequestController::class, 'index'])->name('solicitudes.cotizacion.hospital-requests.index');
+Route::get('solicitudes/cotizacion/solicitudes-clientes/klini-en-vivo', [\App\Http\Controllers\Admin\HospitalQuotationRequestController::class, 'liveKlini'])->middleware('throttle:60,1')->name('solicitudes.cotizacion.hospital-requests.live-klini');
 Route::get('solicitudes/cotizacion/solicitudes-clientes/{hospitalRequest}/adjunto', [\App\Http\Controllers\Admin\HospitalQuotationRequestController::class, 'attachment'])->name('solicitudes.cotizacion.hospital-requests.attachment');
+Route::patch('solicitudes/cotizacion/solicitudes-clientes/{hospitalRequest}/importe-klini', [\App\Http\Controllers\Admin\HospitalQuotationRequestController::class, 'priceKlini'])->middleware('throttle:30,1')->name('solicitudes.cotizacion.hospital-requests.klini-price');
 Route::get('solicitudes/cotizacion/exportar', [RequestQuotationController::class, 'export'])->name('solicitudes.cotizacion.export');
 Route::post('solicitudes/cotizacion', [RequestQuotationController::class, 'store'])->name('solicitudes.cotizacion.store');
 Route::post('solicitudes/cotizacion/revisar', [RequestQuotationController::class, 'preview'])->name('solicitudes.cotizacion.preview');
@@ -239,6 +241,8 @@ Route::prefix('superadministrador')
     ->middleware(['role:Super Admin'])
     ->group(function () {
         Route::get('/', [SuperAdministratorController::class, 'index'])->name('index');
+        Route::get('/vinculos-klini-npt', [\App\Http\Controllers\Admin\KliniNptLinkInboxController::class, 'index'])->name('klini-npt-links.index');
+        Route::post('/vinculos-klini-npt/{link}', [\App\Http\Controllers\Admin\KliniNptLinkInboxController::class, 'decide'])->whereUuid('link')->name('klini-npt-links.decide');
         Route::patch('/administradores/{administrator}/destituir', [SuperAdministratorController::class, 'dismiss'])
             ->name('administrators.dismiss');
         Route::patch('/personal/{personnel}/nombrar', [SuperAdministratorController::class, 'appoint'])
@@ -295,6 +299,10 @@ Route::resource('/permissions', PermissionController::class)
 Route::resource('/suppliers', SupplierController::class)
     ->except(['destroy'])
     ->middleware(['role_or_permission:Super Admin|menu.proveedores|oncologicos_laboratory_index']);
+Route::middleware(['role_or_permission:Super Admin|menu.proveedores|oncologicos_laboratory_index'])->group(function () {
+    Route::post('/suppliers/farmasoma/import', [SupplierController::class, 'importFromFarmasoma'])->name('suppliers.farmasoma.import');
+    Route::post('/suppliers/{supplier}/farmasoma', [SupplierController::class, 'sendToFarmasoma'])->name('suppliers.farmasoma.send');
+});
 
 Route::prefix('/distribucion')
     ->name('distribution.')

@@ -2,6 +2,7 @@
 
 
 use App\Http\Controllers\LabelQrController;
+use App\Http\Controllers\FarmasomaBuyerLinkRequestController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\App;
 
@@ -19,6 +20,12 @@ use Illuminate\Support\Facades\App;
 
 Route::get('/', function () {
     return view('welcome');
+});
+
+Route::middleware(['auth', 'active.user'])->prefix('mi-cuenta/vinculos-farmasoma')->name('profile.farmasoma-links.')->group(function () {
+    Route::get('/', [FarmasomaBuyerLinkRequestController::class, 'index'])->name('index');
+    Route::post('/{linkRequest}', [FarmasomaBuyerLinkRequestController::class, 'decide'])
+        ->whereUuid('linkRequest')->middleware('throttle:20,1')->name('decide');
 });
 
 Route::get('/admin/manuales-clinicos/{source}/documento', \App\Http\Controllers\Admin\ClinicalManualFileController::class)

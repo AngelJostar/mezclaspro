@@ -93,6 +93,9 @@
         <form id="purchase-order-form" method="POST"
             action="{{ route('admin.oncologicos.laboratory.purchase-orders.store', ['laboratory' => $laboratory] + ($isPurchasePopup ? ['purchase_popup' => 1] : [])) }}" class="mt-4 {{ $isPurchasePopup ? 'po-popup-form' : '' }}">
             @csrf
+            @if ($formLinkId = $farmasomaLinkId ?? null)
+                <input type="hidden" name="oc_link_id" value="{{ $formLinkId }}">
+            @endif
 
             <div class="po-form-body">
             <div id="po-catalog-status" class="po-catalog-status" role="status" tabindex="-1">
@@ -152,6 +155,7 @@
             'popup' => $isPurchasePopup,
             'destinations' => $deliveryDestinationOptions,
             'suppliers' => $supplierOptions,
+            'useFarmasomaProviders' => $useFarmasomaProviders,
             'items' => $initialItems,
             'productsUrl' => route('admin.oncologicos.laboratory.purchase-orders.products', $laboratory),
         ];

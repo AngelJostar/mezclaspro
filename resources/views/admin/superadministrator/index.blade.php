@@ -3,6 +3,7 @@
         <div>
             <h1 class="text-2xl font-medium text-gray-800">Superadministrador</h1>
         </div>
+        <a class="rounded border px-3 py-2" href="{{ route('admin.superadministrator.klini-npt-links.index') }}">Invitaciones NPT de Klini</a>
     </div>
 
     @if (session('status'))

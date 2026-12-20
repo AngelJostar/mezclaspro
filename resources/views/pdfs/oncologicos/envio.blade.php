@@ -302,9 +302,10 @@
             <tr>
                 <td class="px-1">Fecha de envío:
                     <strong>
-                        {{ $fechaEnvio
-                            ? Carbon::createFromFormat('d/m/Y H:i', $fechaEnvio)->format('d/m/Y H:i')
-                            : now()->format('d/m/Y H:i') }}
+                        {{ \App\Support\DocumentDate::format(
+                            $fechaEnvio ? Carbon::createFromFormat('d/m/Y H:i', $fechaEnvio) : now(),
+                            withTime: true
+                        ) }}
                     </strong>
                 </td>
                 <td class="px-1 text-right">DOMICILIO INSTITUCION RECEPTORA:
@@ -330,7 +331,7 @@
             </tr>
             <tr>
                 <td class="border-x-1 border-l-0 px-1 text-center">{{ $pacienteNombre }}</td>
-                <td class="border-x-1 px-1 text-center">{{ $fechaNac ? $fechaNac->format('d/m/Y') : '—' }}</td>
+                <td class="border-x-1 px-1 text-center">{{ \App\Support\DocumentDate::format($fechaNac) }}</td>
                 <td class="border-x-1 px-1 text-center">{{ $edad }}</td>
                 <td class="border-x-1 px-1 text-center">{{ $sexo }}</td>
                 <td class="border-x-1 border-r-0 px-1 text-center">{{ $alergias }}</td>
@@ -388,8 +389,8 @@
                     $prep = $mezcla->created_at ? Carbon::parse($mezcla->created_at) : null;
                     $limite = $prep ? $prep->copy()->addHours(48) : null;
 
-                    $prepFmt = $prep ? $prep->format('d/m/Y H:i') : '—';
-                    $limiteFmt = $limite ? $limite->format('d/m/Y H:i') : '—';
+                    $prepFmt = \App\Support\DocumentDate::format($prep, withTime: true);
+                    $limiteFmt = \App\Support\DocumentDate::format($limite, withTime: true);
 
                     $loteMezcla = $mezcla->lote ?? '—';
                     $remision = $mezcla->remision ?? '—';

@@ -1,0 +1,692 @@
+diff --git a/.env.example b/.env.example
+index 544f8ea..1b39253 100644
+--- a/.env.example
++++ b/.env.example
+@@ -89,4 +89,5 @@ CAMERA_RECORDER_READY_ATTEMPTS=20
+ 
+ MEZCLAS_PURCHASE_ORDERS_TOKEN=
+ MEZCLAS_PURCHASE_ORDERS_DIRECTORY_URL=http://127.0.0.1:8082/api/integrations/mezclas/purchase-order-buyers
++# MEZCLAS_PURCHASE_ORDERS_LINK_PUBLIC_KEY=
+ MEZCLAS_PURCHASE_ORDERS_WAREHOUSES='{}'
+diff --git a/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php b/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php
+index 85e94a1..961954a 100644
+--- a/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php
++++ b/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php
+@@ -3,7 +3,7 @@
+ namespace App\Console\Commands;
+ 
+ use App\Models\User;
+-use App\Support\MezclasBuyerLinks;
++use App\Support\MezclasBuyerLinkRequests;
+ use Illuminate\Console\Command;
+ use Illuminate\Support\Str;
+ use Illuminate\Validation\ValidationException;
+@@ -12,9 +12,9 @@ class LinkMezclasPurchaseOrderBuyer extends Command
+ {
+     protected $signature = 'mezclas:link-buyer {mezclasUserId} {farmasomaEmail}';
+ 
+-    protected $description = 'Vincula una cuenta de MezclasPro con su cuenta de compras en Farmasoma.';
++    protected $description = 'Solicita la confirmación del vínculo de una cuenta en MezclasPro.';
+ 
+-    public function handle(MezclasBuyerLinks $links): int
++    public function handle(MezclasBuyerLinkRequests $requests): int
+     {
+         $mezclasUserId = (string) $this->argument('mezclasUserId');
+         $email = Str::lower(trim((string) $this->argument('farmasomaEmail')));
+@@ -27,14 +27,14 @@ class LinkMezclasPurchaseOrderBuyer extends Command
+         }
+ 
+         try {
+-            $links->link($buyer, $mezclasUserId);
++            $request = $requests->send($buyer, $mezclasUserId, null);
+         } catch (ValidationException $exception) {
+             $this->error($exception->validator->errors()->first());
+ 
+             return self::FAILURE;
+         }
+ 
+-        $this->info("Cuenta de MezclasPro {$mezclasUserId} vinculada con la cuenta {$buyer->getKey()} de Farmasoma.");
++        $this->info("Solicitud {$request->id} pendiente de confirmación en MezclasPro.");
+ 
+         return self::SUCCESS;
+     }
+diff --git a/app/Http/Controllers/Integrations/MezclasBuyerLinkRequestController.php b/app/Http/Controllers/Integrations/MezclasBuyerLinkRequestController.php
+new file mode 100644
+index 0000000..d68a969
+--- /dev/null
++++ b/app/Http/Controllers/Integrations/MezclasBuyerLinkRequestController.php
+@@ -0,0 +1,65 @@
++<?php
++
++namespace App\Http\Controllers\Integrations;
++
++use App\Http\Controllers\Controller;
++use App\Support\MezclasBuyerLinkRequests;
++use App\Support\MezclasBuyerLinks;
++use Illuminate\Http\JsonResponse;
++use Illuminate\Http\Request;
++
++class MezclasBuyerLinkRequestController extends Controller
++{
++    public function index(Request $request, MezclasBuyerLinkRequests $requests): JsonResponse
++    {
++        $this->authenticate($request);
++        $data = $request->validate(['creator_id' => $this->creatorIdRules()]);
++
++        return response()->json(['requests' => $requests->forSource($data['creator_id'])])
++            ->header('Cache-Control', 'private, no-store');
++    }
++
++    public function decide(Request $request, string $linkRequest, MezclasBuyerLinkRequests $requests): JsonResponse
++    {
++        $this->authenticate($request);
++        $data = $request->validate([
++            'creator_id' => $this->creatorIdRules(),
++            'decision' => ['required', 'in:accepted,rejected'],
++            'issued_at' => ['required', 'integer'],
++            'signature' => ['required', 'string', 'max:1024'],
++        ]);
++
++        $age = now()->timestamp - (int) $data['issued_at'];
++        abort_if($age > 120 || $age < -15, 403, 'La confirmación expiró. Vuelve a intentarlo.');
++
++        $keyFile = (string) config('mezclas_purchase_orders.link_public_key');
++        $pem = is_file($keyFile) ? @file_get_contents($keyFile) : false;
++        $key = $pem ? @openssl_pkey_get_public($pem) : false;
++        abort_unless($key, 503, 'Farmasoma necesita la llave pública de MezclasPro.');
++
++        $signature = base64_decode($data['signature'], true);
++        $payload = implode("\n", [
++            'farmasoma-mezclas-buyer-link-v1', $linkRequest, $data['creator_id'], $data['decision'], (string) $data['issued_at'],
++        ]);
++        abort_unless($signature && openssl_verify($payload, $signature, $key, OPENSSL_ALGO_SHA256) === 1, 403, 'La confirmación no es válida.');
++
++        $resolved = $requests->decide($linkRequest, $data['creator_id'], $data['decision']);
++
++        return response()->json(
++            ['status' => $resolved->status],
++            $resolved->status === $data['decision'] ? 200 : 409,
++        );
++    }
++
++    private function creatorIdRules(): array
++    {
++        return ['required', 'string', 'regex:'.MezclasBuyerLinks::ID_PATTERN];
++    }
++
++    private function authenticate(Request $request): void
++    {
++        $token = trim((string) config('mezclas_purchase_orders.token'));
++        abort_if($token === '', 503, 'La integración con MezclasPro está desactivada.');
++        abort_unless(hash_equals($token, (string) $request->bearerToken()), 401);
++    }
++}
+diff --git a/app/Http/Controllers/SuperAdminMezclasBuyerLinkController.php b/app/Http/Controllers/SuperAdminMezclasBuyerLinkController.php
+index 32069a2..94d64b4 100644
+--- a/app/Http/Controllers/SuperAdminMezclasBuyerLinkController.php
++++ b/app/Http/Controllers/SuperAdminMezclasBuyerLinkController.php
+@@ -2,25 +2,27 @@
+ 
+ namespace App\Http\Controllers;
+ 
+-use App\Models\AuditLog;
+ use App\Models\User;
+ use App\Support\MezclasBuyerDirectory;
++use App\Support\MezclasBuyerLinkRequests;
+ use App\Support\MezclasBuyerLinks;
+ use Illuminate\Http\RedirectResponse;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Schema;
+-use Illuminate\Validation\ValidationException;
+ use Illuminate\View\View;
+ 
+ class SuperAdminMezclasBuyerLinkController extends Controller
+ {
+-    public function show(Request $request, User $user, MezclasBuyerLinks $links, MezclasBuyerDirectory $directory): View
++    public function show(Request $request, User $user, MezclasBuyerLinks $links, MezclasBuyerDirectory $directory, MezclasBuyerLinkRequests $requests): View
+     {
+         abort_unless($request->user()?->canAccessRole('superadmin'), 403);
+         abort_unless(Schema::hasTable('mezclas_purchase_order_buyers'), 503, 'Ejecuta la migración de vínculos de MezclasPro.');
+ 
+         $activeLink = $links->activeFor($user);
++        $requestsInstalled = Schema::hasTable('mezclas_buyer_link_requests');
++        $history = $requestsInstalled ? $requests->forBuyer($user) : collect();
++        $pending = $history->firstWhere('status', 'pending');
+         $linkedId = $activeLink ? (string) $activeLink->mezclas_user_id : null;
+         $canLink = $links->canLink($user);
+         $accounts = ($canLink || $linkedId !== null) ? $directory->eligibleAccounts() : null;
+@@ -34,6 +36,11 @@ class SuperAdminMezclasBuyerLinkController extends Controller
+             'buyer' => $user,
+             'linkedId' => $linkedId,
+             'activationId' => $activeLink->activation_id ?? null,
++            'needsConfirmation' => $requestsInstalled && $linkedId !== null && ($activeLink->accepted_request_id ?? null) === null,
++            'requestsInstalled' => $requestsInstalled,
++            'history' => $history,
++            'pending' => $pending,
++            'reserved' => $requestsInstalled && $pending === null && $linkedId === null ? $requests->reservedSourceIds() : collect(),
+             'linkedAccount' => $linkedId !== null ? $accounts?->get($linkedId) : null,
+             'lastRevokedAt' => $linkedId === null && Schema::hasTable('mezclas_purchase_order_revoked_links')
+                 ? $links->revokedLinks()->where('buyer_id', $user->getKey())->latest('revoked_at')->value('revoked_at')
+@@ -44,58 +51,31 @@ class SuperAdminMezclasBuyerLinkController extends Controller
+         ]);
+     }
+ 
+-    public function store(Request $request, User $user, MezclasBuyerLinks $links, MezclasBuyerDirectory $directory): RedirectResponse
++    public function store(Request $request, User $user, MezclasBuyerLinkRequests $requests): RedirectResponse
+     {
+         abort_unless($request->user()?->canAccessRole('superadmin'), 403);
+-        abort_unless(Schema::hasTable('mezclas_purchase_order_buyers'), 503, 'Ejecuta la migración de vínculos de MezclasPro.');
++        abort_unless(Schema::hasTable('mezclas_buyer_link_requests'), 503, 'Ejecuta la migración de solicitudes de vínculo.');
+ 
+         $data = $request->validate([
+             'mezclas_user_id' => ['required', 'string', 'regex:'.MezclasBuyerLinks::ID_PATTERN],
++            'activation_id' => ['nullable', 'uuid'],
+         ], ['mezclas_user_id.*' => 'Selecciona una cuenta de MezclasPro.']);
+-        $sourceId = $data['mezclas_user_id'];
+-
+-        $linkedId = $links->sourceIdFor($user);
+-        if ($linkedId !== null) {
+-            if ($linkedId !== $sourceId) {
+-                throw ValidationException::withMessages([
+-                    'mezclas_user_id' => 'Esta cuenta de Farmasoma ya está vinculada con otro usuario de MezclasPro.',
+-                ]);
+-            }
+-
+-            return redirect()->route('superadmin.users.mezclas-link.show', $user)->with('status', 'Estas cuentas ya están vinculadas.');
+-        }
+-
+-        $accounts = $directory->eligibleAccounts();
+-        if ($accounts === null) {
+-            throw ValidationException::withMessages([
+-                'mezclas_user_id' => 'No se pudo verificar la cuenta en MezclasPro. Revisa la conexión y vuelve a intentar.',
+-            ]);
+-        }
+-
+-        if (! $accounts->has($sourceId)) {
+-            throw ValidationException::withMessages([
+-                'mezclas_user_id' => 'La cuenta de MezclasPro ya no está disponible para el envío de órdenes.',
+-            ]);
+-        }
+-
+-        $created = DB::transaction(function () use ($request, $user, $links, $sourceId) {
+-            $created = $links->link($user, $sourceId);
+-            if ($created) {
+-                AuditLog::create([
+-                    'user_id' => $request->user()->getKey(),
+-                    'auditable_type' => User::class,
+-                    'auditable_id' => $user->getKey(),
+-                    'action' => 'mezclas_buyer_linked',
+-                    'description' => 'Cuenta de compras vinculada desde Usuarios.',
+-                    'metadata' => ['mezclas_user_id' => $sourceId],
+-                ]);
+-            }
+-
+-            return $created;
+-        });
++
++        $requests->send($user, $data['mezclas_user_id'], $request->user(), $data['activation_id'] ?? null);
++
++        return redirect()->route('superadmin.users.mezclas-link.show', $user)
++            ->with('status', 'Solicitud pendiente de confirmación en MezclasPro.');
++    }
++
++    public function cancel(Request $request, User $user, string $linkRequest, MezclasBuyerLinkRequests $requests): RedirectResponse
++    {
++        abort_unless($request->user()?->canAccessRole('superadmin'), 403);
++        abort_unless(Schema::hasTable('mezclas_buyer_link_requests'), 503, 'Ejecuta la migración de solicitudes de vínculo.');
++
++        $cancelled = $requests->cancel($linkRequest, $user, $request->user());
+ 
+         return redirect()->route('superadmin.users.mezclas-link.show', $user)
+-            ->with('status', $created ? 'Cuenta de MezclasPro vinculada.' : 'Estas cuentas ya están vinculadas.');
++            ->with('status', $cancelled ? 'Solicitud cancelada.' : 'La solicitud ya se resolvió.');
+     }
+ 
+     public function destroy(Request $request, User $user, MezclasBuyerLinks $links): RedirectResponse
+diff --git a/app/Support/MezclasBuyerLinkRequests.php b/app/Support/MezclasBuyerLinkRequests.php
+new file mode 100644
+index 0000000..3da1d85
+--- /dev/null
++++ b/app/Support/MezclasBuyerLinkRequests.php
+@@ -0,0 +1,223 @@
++<?php
++
++namespace App\Support;
++
++use App\Models\AuditLog;
++use App\Models\User;
++use Closure;
++use Illuminate\Database\Query\Builder;
++use Illuminate\Support\Carbon;
++use Illuminate\Support\Collection;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++use Illuminate\Validation\ValidationException;
++
++class MezclasBuyerLinkRequests
++{
++    public function __construct(private MezclasBuyerLinks $links, private MezclasBuyerDirectory $directory) {}
++
++    public function send(User $buyer, string $sourceId, ?User $actor, ?string $confirmActivation = null): object
++    {
++        $accounts = $this->directory->eligibleAccounts();
++        if ($accounts === null) {
++            $this->invalid('No se pudo verificar la cuenta en MezclasPro. Revisa la conexión y vuelve a intentar.');
++        }
++
++        $account = $accounts->get($sourceId);
++        if ($account === null) {
++            $this->invalid('La cuenta de MezclasPro ya no está disponible para el envío de órdenes.');
++        }
++
++        return $this->mutate(function () use ($buyer, $sourceId, $account, $actor, $confirmActivation) {
++            $pending = $this->query()->where('pending_buyer_id', $buyer->getKey())->first();
++            if ($pending && (string) $pending->mezclas_user_id === $sourceId) {
++                return $pending;
++            }
++
++            if ($pending) {
++                $this->invalid('Esta cuenta de Farmasoma ya tiene otra solicitud pendiente.');
++            }
++
++            if ($this->query()->where('pending_mezclas_user_id', $sourceId)->exists()) {
++                $this->invalid('La cuenta de MezclasPro ya tiene otra solicitud pendiente.');
++            }
++
++            $buyer = User::query()->find($buyer->getKey());
++            if (! $buyer || ! $this->links->canLink($buyer)) {
++                $this->invalid('La cuenta de Farmasoma debe estar activa y tener el permiso Nueva OC.');
++            }
++
++            $active = $this->links->activeFor($buyer);
++            if ($confirmActivation !== null) {
++                if (! $actor || $active?->activation_id !== $confirmActivation
++                    || (string) $active->mezclas_user_id !== $sourceId || $active->accepted_request_id !== null) {
++                    $this->invalid('El vínculo cambió o ya tiene una aceptación. Recarga la pantalla.');
++                }
++
++                if (! $this->links->unlink($buyer, $actor, $confirmActivation, 'Se solicitó la confirmación del titular en MezclasPro.')) {
++                    $this->invalid('El vínculo cambió. Recarga la pantalla.');
++                }
++            } elseif ($active) {
++                $this->invalid('La cuenta de Farmasoma ya tiene un vínculo. Revísalo en Usuarios.');
++            }
++
++            if (DB::table('mezclas_purchase_order_buyers')->where('mezclas_user_id', $sourceId)->exists()) {
++                $this->invalid('La cuenta de MezclasPro ya está vinculada en Farmasoma.');
++            }
++
++            $now = now();
++            $request = (object) [
++                'id' => (string) Str::uuid(),
++                'buyer_id' => $buyer->getKey(),
++                'mezclas_user_id' => $sourceId,
++                'pending_buyer_id' => $buyer->getKey(),
++                'pending_mezclas_user_id' => $sourceId,
++                'buyer_name' => $buyer->name,
++                'buyer_email' => $buyer->email,
++                'mezclas_username' => $account['username'],
++                'requested_by' => $actor?->getKey(),
++                'requested_by_name' => $actor?->name ?? 'Administración de Farmasoma',
++                'status' => 'pending',
++                'created_at' => $now,
++                'expires_at' => $now->copy()->addHours(72),
++            ];
++
++            $this->query()->insert((array) $request);
++            $this->audit($request, 'sent', $actor?->getKey());
++
++            return $request;
++        });
++    }
++
++    public function decide(string $id, string $sourceId, string $decision): object
++    {
++        return $this->mutate(function () use ($id, $sourceId, $decision) {
++            $request = $this->query()->where('id', $id)->where('mezclas_user_id', $sourceId)->first();
++            abort_unless($request, 404);
++
++            if ($request->status !== 'pending') {
++                return $request;
++            }
++
++            if ($decision === 'accepted') {
++                $buyer = User::query()->find($request->buyer_id);
++                if (! $buyer) {
++                    $this->invalid('La cuenta compradora de Farmasoma ya no está disponible.');
++                }
++
++                if (! $this->links->link($buyer, $sourceId, $id)) {
++                    $this->invalid('La pareja ya tiene otro vínculo activo.');
++                }
++            }
++
++            return $this->finish($request, $decision, $sourceId);
++        });
++    }
++
++    public function cancel(string $id, User $buyer, User $actor): bool
++    {
++        return $this->mutate(function () use ($id, $buyer, $actor) {
++            $request = $this->query()->where('id', $id)->where('buyer_id', $buyer->getKey())->first();
++            abort_unless($request, 404);
++
++            if ($request->status !== 'pending') {
++                return false;
++            }
++
++            $this->finish($request, 'cancelled', $actor->getKey());
++
++            return true;
++        });
++    }
++
++    public function forBuyer(User $buyer): Collection
++    {
++        $this->expireIfDue();
++
++        return $this->query()->where('buyer_id', $buyer->getKey())
++            ->orderByDesc('pending_buyer_id')->latest('created_at')->limit(10)->get();
++    }
++
++    public function forSource(string $sourceId): Collection
++    {
++        $this->expireIfDue();
++
++        return $this->query()->where('mezclas_user_id', $sourceId)
++            ->orderByDesc('pending_mezclas_user_id')->latest('created_at')->limit(20)->get()
++            ->map(fn ($request) => [
++                'id' => $request->id,
++                'buyer_name' => $request->buyer_name,
++                'buyer_email' => $request->buyer_email,
++                'requested_by' => $request->requested_by_name,
++                'status' => $request->status,
++                'expires_at' => Carbon::parse($request->expires_at)->toIso8601String(),
++            ]);
++    }
++
++    public function reservedSourceIds(): Collection
++    {
++        return $this->query()->whereNotNull('pending_mezclas_user_id')->where('expires_at', '>', now())
++            ->pluck('pending_mezclas_user_id')->map(fn ($id) => (string) $id);
++    }
++
++    private function mutate(Closure $operation): mixed
++    {
++        return DB::transaction(function () use ($operation) {
++            DB::table('mezclas_buyer_link_request_lock')->where('id', 1)->lockForUpdate()->first();
++            foreach ($this->due()->get() as $expired) {
++                $this->finish($expired, 'expired', null);
++            }
++
++            return $operation();
++        }, 3);
++    }
++
++    private function expireIfDue(): void
++    {
++        if ($this->due()->exists()) {
++            $this->mutate(static fn () => null);
++        }
++    }
++
++    private function due(): Builder
++    {
++        return $this->query()->where('status', 'pending')->where('expires_at', '<=', now());
++    }
++
++    private function finish(object $request, string $status, int|string|null $actorId): object
++    {
++        $this->query()->where('id', $request->id)->update([
++            'status' => $status,
++            'resolved_at' => now(),
++            'resolved_by' => $actorId,
++            'pending_buyer_id' => null,
++            'pending_mezclas_user_id' => null,
++        ]);
++        $request->status = $status;
++        $this->audit($request, $status, in_array($status, ['accepted', 'rejected'], true) ? null : $actorId);
++
++        return $request;
++    }
++
++    private function audit(object $request, string $action, int|string|null $farmasomaActorId): void
++    {
++        AuditLog::create([
++            'user_id' => $farmasomaActorId,
++            'auditable_type' => User::class,
++            'auditable_id' => $request->buyer_id,
++            'action' => 'mezclas_buyer_request_'.$action,
++            'description' => 'Solicitud de vínculo con MezclasPro.',
++            'metadata' => ['request_id' => $request->id, 'mezclas_user_id' => (string) $request->mezclas_user_id],
++        ]);
++    }
++
++    private function query(): Builder
++    {
++        return DB::table('mezclas_buyer_link_requests');
++    }
++
++    private function invalid(string $message): never
++    {
++        throw ValidationException::withMessages(['mezclas_user_id' => $message]);
++    }
++}
+diff --git a/app/Support/MezclasBuyerLinks.php b/app/Support/MezclasBuyerLinks.php
+index eb34ecf..dc53860 100644
+--- a/app/Support/MezclasBuyerLinks.php
++++ b/app/Support/MezclasBuyerLinks.php
+@@ -36,7 +36,7 @@ class MezclasBuyerLinks
+         return DB::table('mezclas_purchase_order_revoked_links');
+     }
+ 
+-    public function link(User $buyer, string $sourceId): bool
++    public function link(User $buyer, string $sourceId, string $acceptedRequestId): bool
+     {
+         if (! preg_match(self::ID_PATTERN, $sourceId)) {
+             throw ValidationException::withMessages(['mezclas_user_id' => 'Indica una cuenta válida de MezclasPro.']);
+@@ -53,6 +53,7 @@ class MezclasBuyerLinks
+                 'mezclas_user_id' => $sourceId,
+                 'buyer_id' => $buyer->getKey(),
+                 'activation_id' => (string) Str::uuid(),
++                'accepted_request_id' => $acceptedRequestId,
+                 'created_at' => now(),
+             ]));
+         } catch (UniqueConstraintViolationException $exception) {
+diff --git a/config/mezclas_purchase_orders.php b/config/mezclas_purchase_orders.php
+index c673bab..9d8ad42 100644
+--- a/config/mezclas_purchase_orders.php
++++ b/config/mezclas_purchase_orders.php
+@@ -3,5 +3,6 @@
+ return [
+     'token' => env('MEZCLAS_PURCHASE_ORDERS_TOKEN'),
+     'directory_url' => env('MEZCLAS_PURCHASE_ORDERS_DIRECTORY_URL'),
++    'link_public_key' => env('MEZCLAS_PURCHASE_ORDERS_LINK_PUBLIC_KEY', storage_path('app/private/mezclas-link-signing.pub.pem')),
+     'warehouses' => json_decode((string) env('MEZCLAS_PURCHASE_ORDERS_WAREHOUSES', '{}'), true) ?: [],
+ ];
+diff --git a/database/migrations/2026_12_14_000004_create_mezclas_buyer_link_requests_table.php b/database/migrations/2026_12_14_000004_create_mezclas_buyer_link_requests_table.php
+new file mode 100644
+index 0000000..8916bdc
+--- /dev/null
++++ b/database/migrations/2026_12_14_000004_create_mezclas_buyer_link_requests_table.php
+@@ -0,0 +1,50 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('mezclas_buyer_link_requests', function (Blueprint $table) {
++            $table->uuid('id')->primary();
++            $table->unsignedBigInteger('buyer_id')->index();
++            $table->unsignedBigInteger('mezclas_user_id')->index();
++            $table->unsignedBigInteger('pending_buyer_id')->nullable()->unique();
++            $table->unsignedBigInteger('pending_mezclas_user_id')->nullable()->unique();
++            $table->string('buyer_name');
++            $table->string('buyer_email');
++            $table->string('mezclas_username');
++            $table->unsignedBigInteger('requested_by')->nullable();
++            $table->string('requested_by_name');
++            $table->string('status', 12);
++            $table->timestamp('created_at');
++            $table->timestamp('expires_at');
++            $table->timestamp('resolved_at')->nullable();
++            $table->unsignedBigInteger('resolved_by')->nullable();
++            $table->index(['status', 'expires_at']);
++        });
++
++        Schema::create('mezclas_buyer_link_request_lock', function (Blueprint $table) {
++            $table->unsignedTinyInteger('id')->primary();
++        });
++        DB::table('mezclas_buyer_link_request_lock')->insert(['id' => 1]);
++
++        Schema::table('mezclas_purchase_order_buyers', function (Blueprint $table) {
++            $table->uuid('accepted_request_id')->nullable()->unique();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('mezclas_purchase_order_buyers', function (Blueprint $table) {
++            $table->dropUnique(['accepted_request_id']);
++            $table->dropColumn('accepted_request_id');
++        });
++        Schema::dropIfExists('mezclas_buyer_link_request_lock');
++        Schema::dropIfExists('mezclas_buyer_link_requests');
++    }
++};
+diff --git a/resources/views/superadmin/mezclas-buyer-link.blade.php b/resources/views/superadmin/mezclas-buyer-link.blade.php
+index 308d174..b6f03a1 100644
+--- a/resources/views/superadmin/mezclas-buyer-link.blade.php
++++ b/resources/views/superadmin/mezclas-buyer-link.blade.php
+@@ -29,6 +29,18 @@
+                 @unless ($canLink)
+                     <p class="fine-print">La cuenta de Farmasoma debe estar activa y tener el permiso Nueva OC para recibir órdenes.</p>
+                 @endunless
++                @if ($needsConfirmation && $canLink)
++                    <details class="stack">
++                        <summary class="button ghost small">Solicitar confirmación</summary>
++                        <form class="stack" method="POST" action="{{ route('superadmin.users.mezclas-link.store', $buyer) }}">
++                            @csrf
++                            <input type="hidden" name="mezclas_user_id" value="{{ $linkedId }}">
++                            <input type="hidden" name="activation_id" value="{{ $activationId }}">
++                            <p>Esta cuenta aparecerá como pendiente y podrá enviar nuevas órdenes cuando su titular acepte en MezclasPro.</p>
++                            <button class="button primary" type="submit">Enviar solicitud a MezclasPro</button>
++                        </form>
++                    </details>
++                @endif
+                 @if ($activationId)
+                     <details class="stack" @if ($errors->has('reason') || $errors->has('activation_id')) open @endif>
+                         <summary class="button danger small">Desvincular</summary>
+@@ -51,6 +63,16 @@
+                         </form>
+                     </details>
+                 @endif
++            @elseif (! $requestsInstalled)
++                <p>Ejecuta la migración de solicitudes para habilitar el envío.</p>
++            @elseif ($pending)
++                <p><strong>Pendiente de confirmación en MezclasPro.</strong> Usuario {{ $pending->mezclas_username }}.</p>
++                <p class="fine-print">Vence el {{ \Illuminate\Support\Carbon::parse($pending->expires_at)->format('d/m/Y H:i') }}.</p>
++                <form method="POST" action="{{ route('superadmin.users.mezclas-link.cancel', [$buyer, $pending->id]) }}">
++                    @csrf
++                    @method('DELETE')
++                    <button class="button ghost" type="submit">Cancelar solicitud</button>
++                </form>
+             @elseif (! $canLink)
+                 <p>Activa esta cuenta y asígnale el permiso Nueva OC en Farmasoma para vincularla.</p>
+             @elseif ($accounts === null)
+@@ -58,7 +80,7 @@
+             @elseif ($accounts->isEmpty())
+                 <p>No hay administradores activos con el puesto actual Responsable sanitario en MezclasPro.</p>
+             @else
+-                @php $hasAvailableAccounts = $accounts->keys()->diff($owners->keys())->isNotEmpty(); @endphp
++                @php $hasAvailableAccounts = $accounts->keys()->diff($owners->keys())->diff($reserved)->isNotEmpty(); @endphp
+                 <form class="stack" method="POST" action="{{ route('superadmin.users.mezclas-link.store', $buyer) }}">
+                     @csrf
+                     <label for="mezclas_user_id">
+@@ -66,10 +88,12 @@
+                         <select id="mezclas_user_id" name="mezclas_user_id" required>
+                             <option value="">Selecciona un usuario</option>
+                             @foreach ($accounts as $account)
+-                                <option value="{{ $account['id'] }}" @selected(old('mezclas_user_id') === $account['id']) @disabled($owners->has($account['id']))>
++                                <option value="{{ $account['id'] }}" @selected(old('mezclas_user_id') === $account['id']) @disabled($owners->has($account['id']) || $reserved->contains($account['id']))>
+                                     {{ $account['name'] }} ({{ $account['username'] }})
+                                     @if ($owners->has($account['id']))
+                                         · Ya vinculado con {{ $owners->get($account['id']) }}
++                                    @elseif ($reserved->contains($account['id']))
++                                        · Tiene una solicitud pendiente
+                                     @endif
+                                 </option>
+                             @endforeach
+@@ -77,14 +101,28 @@
+                     </label>
+                     @if ($hasAvailableAccounts)
+                         <div class="form-actions">
+-                            <button class="button primary" type="submit">Vincular cuenta</button>
++                            <button class="button primary" type="submit">Enviar solicitud</button>
+                         </div>
+                     @else
+-                        <p>Todas las cuentas disponibles ya tienen un vínculo.</p>
++                        <p>Todas las cuentas disponibles tienen un vínculo o una solicitud pendiente.</p>
+                     @endif
+                 </form>
+             @endif
+ 
++            @if ($history->isNotEmpty())
++                @php
++                    $labels = ['pending' => 'Pendiente', 'accepted' => 'Aceptada', 'rejected' => 'Rechazada', 'cancelled' => 'Cancelada', 'expired' => 'Vencida'];
++                @endphp
++                <h3>Historial de solicitudes</h3>
++                <ul>
++                    @foreach ($history as $item)
++                        <li>{{ $item->mezclas_username }} · {{ $labels[$item->status] }}
++                            <small>{{ \Illuminate\Support\Carbon::parse($item->resolved_at ?? $item->created_at)->format('d/m/Y H:i') }}</small>
++                        </li>
++                    @endforeach
++                </ul>
++            @endif
++
+             <div>
+                 <a class="button ghost" href="{{ route('superadmin.users.index') }}">Volver a Usuarios</a>
+             </div>
+diff --git a/routes/api.php b/routes/api.php
+index 0587955..1db6a12 100644
+--- a/routes/api.php
++++ b/routes/api.php
+@@ -1,6 +1,7 @@
+ <?php
+ 
+ use App\Http\Controllers\Integrations\MezclasPurchaseOrderController;
++use App\Http\Controllers\Integrations\MezclasBuyerLinkRequestController;
+ use App\Http\Controllers\WhatsAppWebhookController;
+ use Illuminate\Support\Facades\Route;
+ 
+@@ -14,3 +15,9 @@ Route::post('integrations/mezclas/purchase-orders', MezclasPurchaseOrderControll
+ Route::get('integrations/mezclas/purchase-orders/providers', [MezclasPurchaseOrderController::class, 'providers'])
+     ->middleware('throttle:30,1')
+     ->name('integrations.mezclas.purchase-orders.providers');
++
++Route::get('integrations/mezclas/buyer-link-requests', [MezclasBuyerLinkRequestController::class, 'index'])
++    ->middleware('throttle:120,1');
++
++Route::post('integrations/mezclas/buyer-link-requests/{linkRequest}/decision', [MezclasBuyerLinkRequestController::class, 'decide'])
++    ->whereUuid('linkRequest')->middleware('throttle:30,1');
+diff --git a/routes/sas.php b/routes/sas.php
+index 98dc97b..5e79ee7 100644
+--- a/routes/sas.php
++++ b/routes/sas.php
+@@ -174,6 +174,8 @@ Route::middleware(['auth', ActiveAccount::class, EnforceNavigationPermission::cl
+     Route::patch('/usuarios/{user}/estado', [SuperAdminUserController::class, 'toggle'])->name('users.toggle');
+     Route::get('/usuarios/{user}/vinculo-mezclaspro', [SuperAdminMezclasBuyerLinkController::class, 'show'])->name('users.mezclas-link.show');
+     Route::post('/usuarios/{user}/vinculo-mezclaspro', [SuperAdminMezclasBuyerLinkController::class, 'store'])->name('users.mezclas-link.store');
++    Route::delete('/usuarios/{user}/vinculo-mezclaspro/solicitudes/{linkRequest}', [SuperAdminMezclasBuyerLinkController::class, 'cancel'])
++        ->whereUuid('linkRequest')->name('users.mezclas-link.cancel');
+     Route::delete('/usuarios/{user}/vinculo-mezclaspro', [SuperAdminMezclasBuyerLinkController::class, 'destroy'])->name('users.mezclas-link.destroy');
+     Route::get('/giros-proveeduria', [SuperAdminProviderBusinessLineController::class, 'index'])->name('provider-lines.index');
+     Route::get('/giros-proveeduria/categorias', [SuperAdminProviderBusinessLineController::class, 'manage'])->name('provider-lines.manage');

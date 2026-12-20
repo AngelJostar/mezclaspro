@@ -22,7 +22,16 @@ class ExternalMixtureRequestController extends Controller
 {
     public function store(StoreExternalMixtureRequest $request, ExternalMixtureRequestService $service, ExternalMixtureMaterializer $materializer, ExternalMixtureStatusService $statuses): JsonResponse
     {
-        [$record, $created] = $service->store($request->validated());
+        $payload = $request->validated();
+        if ($payload['catalog_type'] === 'npt') {
+            app(\App\Services\Integrations\DrSam\KliniNptLinkAccess::class)->check($request, $payload['medical_unit_code']);
+            if ($linkId = $request->header('X-Klini-Npt-Link')) {
+                $payload['klini_npt_link_id'] = $linkId;
+            }
+        } else {
+            app(\App\Services\Integrations\DrSam\KliniNptLinkAccess::class)->denyNptCredential($request);
+        }
+        [$record, $created] = $service->store($payload);
         if (in_array($record->status, ['received', 'materialization_failed'], true)) {
             $materializer->materialize($record);
         }
@@ -36,6 +45,7 @@ class ExternalMixtureRequestController extends Controller
     {
         abort_unless($request->user()?->tokenCan('requests:read'), 403, 'El token no tiene permiso para consultar solicitudes.');
         $record = ExternalMixtureRequest::query()->where('remote_request_id', $remoteRequestId)->firstOrFail();
+        app(\App\Services\Integrations\DrSam\KliniNptLinkAccess::class)->checkOrderRead($request, $record);
 
         return response()->json(['data' => $this->resource($statuses->refresh($record))]);
     }
@@ -44,6 +54,7 @@ class ExternalMixtureRequestController extends Controller
     {
         abort_unless($request->user()?->tokenCan('requests:read'), 403, 'El token no tiene permiso para consultar remisiones.');
         $record = ExternalMixtureRequest::query()->where('remote_request_id', $remoteRequestId)->firstOrFail();
+        app(\App\Services\Integrations\DrSam\KliniNptLinkAccess::class)->checkOrderRead($request, $record);
         $record = $statuses->refresh($record);
 
         abort_unless($record->materialized_id, 404);

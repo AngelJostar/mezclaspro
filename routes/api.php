@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Internal\MedicalUnitCatalogController;
 use App\Http\Controllers\Api\Internal\MixturePrevalidationController;
 use App\Http\Controllers\Api\Internal\ExternalMixtureRequestController;
 use App\Http\Controllers\Api\Internal\ExternalMixtureDocumentController;
+use App\Http\Controllers\Api\Internal\PurchaseOrderBuyerDirectoryController;
 
 /*
 |--------------------------------------------------------------------------
@@ -26,12 +27,32 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
 });
 
+Route::get('integrations/mezclas/purchase-order-buyers', PurchaseOrderBuyerDirectoryController::class)
+    ->middleware('throttle:30,1')
+    ->name('integrations.mezclas.purchase-order-buyers');
+
 Route::prefix('internal/v1')
     ->middleware('auth:sanctum')
     ->group(function (): void {
+        Route::prefix('klini-npt-links')->middleware('throttle:60,1')->group(function (): void {
+            Route::get('/hospitals', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'hospitals']);
+            Route::get('/hospitals/{hospital}', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'hospital'])->whereNumber('hospital');
+            Route::post('/activate', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'activate']);
+            Route::post('/{id}/revoke', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'revoke'])->whereUuid('id');
+            Route::get('/matches', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'matches']);
+            Route::post('/', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'store']);
+            Route::get('/{id}', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'show'])->whereUuid('id');
+        });
         Route::get('/medical-units/{externalCode}/catalogs/npt', [MedicalUnitCatalogController::class, 'npt']);
         Route::get('/medical-units/{externalCode}/catalogs/oncology', [MedicalUnitCatalogController::class, 'oncology']);
         Route::post('/mixture-requests/prevalidate', MixturePrevalidationController::class);
+        Route::post('/npt-quotes', [\App\Http\Controllers\Api\Internal\KliniNptQuoteController::class, 'store'])->middleware('throttle:60,1');
+        Route::prefix('npt-quotes/commercial')->controller(\App\Http\Controllers\Api\Internal\KliniNptQuoteController::class)->middleware('throttle:60,1')->group(function (): void {
+            Route::get('/catalog', 'commercialCatalog');
+            Route::post('/preview', 'commercialPreview');
+            Route::post('/', 'commercialStore');
+        });
+        Route::get('/npt-quotes/{id}', [\App\Http\Controllers\Api\Internal\KliniNptQuoteController::class, 'show'])->whereUuid('id')->middleware('throttle:120,1');
         Route::post('/mixture-requests', [ExternalMixtureRequestController::class, 'store']);
         Route::get('/mixture-requests/{remoteRequestId}', [ExternalMixtureRequestController::class, 'show']);
         Route::get('/mixture-requests/{remoteRequestId}/remission', [ExternalMixtureRequestController::class, 'remission']);

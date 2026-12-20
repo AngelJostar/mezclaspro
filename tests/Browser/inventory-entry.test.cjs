@@ -114,7 +114,10 @@ test('inventory popup resolves barcodes, handles ambiguous codes, preserves vali
                     assert.equal(await dialog.locator('#contenido-total').inputValue(), id === 10 ? '750.00 mg' : '3000.00 mg');
                     await input.fill('NOT-IN-CATALOG');
                     await input.press('Enter');
+                    assert.match(await dialog.locator('[data-barcode-match]').innerText(), /no está asociado.*Regístralo en el catálogo/);
+                    assert.equal(await dialog.locator('#catalog-select').inputValue(), '');
                     assert.equal(await dialog.locator('#presentation-select').inputValue(), '');
+                    assert.equal(await dialog.locator('#contenido-por-frasco').inputValue(), '');
                     assert.equal(await input.evaluate(el => el.checkValidity()), false);
                     await input.fill(`DUPLICATE-${id}`);
                     await input.press('Enter');

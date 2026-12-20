@@ -214,6 +214,8 @@ class InstitutionBillingPricingServiceTest extends TestCase
         ];
 
         $this->assertSame(3.0, $resolver->invoke($pricing, $request, $item));
+        $item->valor_ml = 0;
+        $this->assertSame(0.0, $resolver->invoke($pricing, $request, $item));
     }
 
     public function test_nutrition_uses_the_canonical_price_per_ml_instead_of_an_old_line_total(): void

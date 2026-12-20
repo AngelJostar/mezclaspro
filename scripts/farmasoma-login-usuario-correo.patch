@@ -1,0 +1,139 @@
+diff --git a/app/Http/Controllers/SessionController.php b/app/Http/Controllers/SessionController.php
+index 5f5fac3..4339a51 100644
+--- a/app/Http/Controllers/SessionController.php
++++ b/app/Http/Controllers/SessionController.php
+@@ -21,16 +21,22 @@ class SessionController extends Controller
+     public function store(LoginRequest $request)
+     {
+         $data = $request->validated();
+-        $key = 'login:'.$data['username'].'|'.$request->ip();
++        $identifier = $data['username'];
++        $user = User::where('username', $identifier)->first();
++        if ($user === null && str_contains($identifier, '@')) {
++            $user = User::where('email', $identifier)->first();
++        }
++
++        $identity = $user ? 'user:'.$user->getKey() : 'identifier:'.hash('sha256', $identifier);
++        $key = 'login:'.$identity.'|'.$request->ip();
+         if (RateLimiter::tooManyAttempts($key, 5)) {
+             throw $this->loginError('Demasiados intentos. Intenta de nuevo en '.RateLimiter::availableIn($key).' segundos.');
+         }
+ 
+-        $user = User::where('username', $data['username'])->first();
+         $valid = Hash::check($data['password'], $user?->password ?? Hash::make(Str::random(32)));
+         if (! $user || ! $valid || ! $user->active) {
+             RateLimiter::hit($key, 60);
+-            throw $this->loginError('Usuario o contraseña incorrectos.');
++            throw $this->loginError('Usuario, correo o contraseña incorrectos.');
+         }
+ 
+         RateLimiter::clear($key);
+diff --git a/app/Http/Requests/LoginRequest.php b/app/Http/Requests/LoginRequest.php
+index c928b68..4224f5b 100644
+--- a/app/Http/Requests/LoginRequest.php
++++ b/app/Http/Requests/LoginRequest.php
+@@ -22,7 +22,7 @@ class LoginRequest extends FormRequest
+     public function rules(): array
+     {
+         return [
+-            'username' => ['required', 'string', 'max:160'],
++            'username' => ['required', 'string', 'max:255'],
+             'password' => ['required', 'string', 'max:1024'],
+         ];
+     }
+diff --git a/resources/views/home.blade.php b/resources/views/home.blade.php
+index a4dabe1..712eedd 100644
+--- a/resources/views/home.blade.php
++++ b/resources/views/home.blade.php
+@@ -516,8 +516,8 @@
+         <form id="login-form" method="post" action="{{ route('login.store', [], false) }}" aria-describedby="preview-note">
+           @csrf
+           <div class="form-field">
+-            <label for="username">Usuario</label>
+-            <input id="username" name="username" value="{{ old('username') }}" type="text" placeholder="Ingresa tu usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus />
++            <label for="username">Usuario o correo electrónico</label>
++            <input id="username" name="username" value="{{ old('username') }}" type="text" placeholder="Ingresa tu usuario o correo" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="255" required autofocus />
+           </div>
+           <div class="form-field">
+             <label for="password">Contraseña</label>
+diff --git a/tests/Feature/HomeLoginTest.php b/tests/Feature/HomeLoginTest.php
+index 3f6e54d..ee3b5d9 100644
+--- a/tests/Feature/HomeLoginTest.php
++++ b/tests/Feature/HomeLoginTest.php
+@@ -18,7 +18,7 @@ class HomeLoginTest extends TestCase
+     public function test_login_page_opens_the_only_login_form_on_home(): void
+     {
+         $this->get('/login')->assertRedirect(route('home', ['login' => 1]));
+-        $this->get('/?login=1')->assertOk()->assertSee('data-login-open="1"', false)->assertSee('action="/"', false)->assertDontSee('login-layout');
++        $this->get('/?login=1')->assertOk()->assertSee('data-login-open="1"', false)->assertSee('action="/"', false)->assertSee('Usuario o correo electrónico')->assertDontSee('login-layout');
+         $this->post('/login', [])->assertStatus(405);
+     }
+ 
+@@ -37,10 +37,66 @@ class HomeLoginTest extends TestCase
+         $this->account();
+         $response = $this->from('/')->post('/', ['username' => 'modal-user', 'password' => 'wrong-password']);
+         $response->assertRedirect(route('home', ['login' => 1]))->assertSessionHasErrors('username')->assertSessionHasInput('username', 'modal-user')->assertSessionMissing('_old_input.password');
+-        $this->followRedirects($response)->assertOk()->assertSee('data-login-open="1"', false)->assertSee('Usuario o contraseña incorrectos.');
++        $this->followRedirects($response)->assertOk()->assertSee('data-login-open="1"', false)->assertSee('Usuario, correo o contraseña incorrectos.');
+         $this->assertGuest();
+     }
+ 
++    public function test_an_active_migrated_user_without_a_username_can_sign_in_with_email(): void
++    {
++        $email = 'finanzas@'.str_repeat(str_repeat('a', 55).'.', 3).'example.test';
++        $user = User::factory()->create([
++            'username' => null,
++            'email' => $email,
++            'password' => 'Example-password12!',
++            'role' => 'finance',
++            'active' => true,
++        ]);
++
++        $this->post('/', ['username' => '  '.strtoupper($email).'  ', 'password' => 'Example-password12!'])
++            ->assertRedirect(route('dashboard'));
++        $this->assertAuthenticatedAs($user);
++    }
++
++    public function test_an_inactive_user_cannot_sign_in_with_email(): void
++    {
++        $user = $this->account();
++        $user->update(['active' => false]);
++
++        $this->post('/', ['username' => $user->email, 'password' => 'Modal-password12!'])
++            ->assertRedirect(route('home', ['login' => 1]))->assertSessionHasErrors('username');
++        $this->assertGuest();
++    }
++
++    public function test_username_and_email_share_the_same_failed_attempt_limit(): void
++    {
++        $user = $this->account();
++        for ($i = 0; $i < 5; $i++) {
++            $this->post('/', ['username' => $user->username, 'password' => 'wrong-password'])
++                ->assertSessionHasErrors('username');
++        }
++
++        $response = $this->post('/', ['username' => $user->email, 'password' => 'Modal-password12!'])
++            ->assertRedirect(route('home', ['login' => 1]))->assertSessionHasErrors('username');
++        $this->followRedirects($response)->assertSee('Demasiados intentos.');
++        $this->assertGuest();
++    }
++
++    public function test_an_existing_username_takes_priority_when_it_matches_another_accounts_email(): void
++    {
++        $username = 'legacy@example.test';
++        $legacy = $this->account();
++        $legacy->update(['username' => $username]);
++        User::factory()->create(['email' => $username, 'password' => 'Other-password12!', 'active' => true]);
++
++        $this->post('/', ['username' => $username, 'password' => 'Other-password12!'])
++            ->assertSessionHasErrors('username');
++        $this->assertGuest();
++
++        $this->post('/', ['username' => $username, 'password' => 'Modal-password12!'])
++            ->assertRedirect(route('marketing.dashboard'));
++        $this->assertAuthenticatedAs($legacy);
++    }
++
+     public function test_missing_fields_return_to_home_modal(): void
+     {
+         $this->from('/login')->post('/', ['username' => 'modal-user'])->assertRedirect(route('home', ['login' => 1]))->assertSessionHasErrors('password');

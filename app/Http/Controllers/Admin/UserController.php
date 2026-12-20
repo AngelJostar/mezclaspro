@@ -162,6 +162,7 @@ class UserController extends Controller
         ]);
 
         $user->roles()->sync($this->resolvedRoleIds($request));
+        $hospitalAccess = $user->hasAnyRole(['Cliente', 'Institucion']);
 
         session()->flash('swal', [
             'title' => '¡Bien hecho!',
@@ -169,7 +170,7 @@ class UserController extends Controller
             'icon' => 'success',
         ]);
 
-        return redirect()->route('admin.users.index');
+        return redirect()->route('admin.users.index', $hospitalAccess ? ['section' => 'instituciones'] : []);
     }
 
     public function edit(User $user)

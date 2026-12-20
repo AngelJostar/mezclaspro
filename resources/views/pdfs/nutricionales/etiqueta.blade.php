@@ -227,6 +227,23 @@
                 @endphp
 
                 @foreach ($inputs_solicitud as $input_completo)
+                    @php
+                        $capturadoEnMl = strtolower(trim((string) ($input_completo->captured_unit ?? ''))) === 'ml';
+                        if ($capturadoEnMl) {
+                            // La captura original se conserva aunque se ajuste el volumen de la solicitud.
+                            $volumen = $input_completo->valor_ml;
+                            $valorFormateado = $volumen === null
+                                ? '—'
+                                : rtrim(rtrim(number_format((float) $volumen, 4, '.', ''), '0'), '.');
+                            $unidad = 'mL';
+                        } else {
+                            $valor = (string) ($input_completo->valor ?? 0);
+                            $valorFormateado = strpos($valor, '.') !== false
+                                ? number_format((float) $valor, 3, '.', '')
+                                : number_format((float) $valor, 0);
+                            $unidad = ajustarUnidad($input_completo->input->unidad ?? '', $solicitud_detalles->solicitud_detail['npt']);
+                        }
+                    @endphp
                     <tr style="padding: 0; margin:0;">
                         <td style="border:none; text-align: left; width: 50%; padding: 0; margin:0;">
                             <strong>{{ nombreGenericoEtiqueta($input_completo) }}</strong>
@@ -237,18 +254,7 @@
                         </td>
 
                         <td style="border:none; text-align: center; width: 50%; padding: 0; margin:0;">
-                            <strong>
-                                @php
-                                    $valor = (string) ($input_completo['valor'] ?? 0);
-                                    $valorFormateado =
-                                        strpos($valor, '.') !== false
-                                            ? number_format((float) $valor, 3, '.', '')
-                                            : number_format((float) $valor, 0);
-                                @endphp
-
-                                {{ $valorFormateado }}
-                            </strong>
-                            {{ ajustarUnidad($input_completo->input->unidad ?? '', $solicitud_detalles->solicitud_detail['npt']) }}
+                            <strong>{{ $valorFormateado }}</strong> {{ $unidad }}
                         </td>
                     </tr>
                 @endforeach
@@ -416,8 +422,7 @@
                 <tr>
                     <td style="border: none; text-align: center; border-top: 1px solid black;">
                         <strong>
-                            MANTENER EN REFRIGERACIÓN DE 2 A 8 GRADOS <br>
-                            HASTA UNA HORA ANTES DE SU ADMINISTRACIÓN
+                            @include('pdfs.nutricionales.partials.conservacion-mezcla', ['saltoDeLinea' => true])
                         </strong>
                     </td>
                 </tr>

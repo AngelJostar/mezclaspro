@@ -156,8 +156,16 @@ function initializeWorkflowModal() {
         frame.src = 'about:blank';
         document.documentElement.classList.remove('workflow-modal-open');
         trigger?.focus({ preventScroll: true });
-        if (saved) window.location.reload();
+        if (saved) refreshAfterSave();
     });
+
+    function refreshAfterSave() {
+        if (document.querySelector('[data-preparation-rows]')) {
+            document.dispatchEvent(new Event('preparation:refresh'));
+        } else {
+            window.location.reload();
+        }
+    }
 
     // Delegation also covers rows replaced by Livewire sorting and pagination.
     const openFromLink = (event) => {
@@ -216,7 +224,7 @@ function initializeWorkflowModal() {
         } else if (event.data.action === 'complete' && !completed) {
             completed = true;
             modal.close();
-            window.location.reload();
+            refreshAfterSave();
         }
     };
     document.addEventListener('click', openFromLink);

@@ -26,12 +26,10 @@
 </head>
 <body>
 @php
-    $fmtDate = function ($value) { if (!$value) return '—'; try { return \Carbon\Carbon::parse($value)->format('d/m/Y'); } catch (\Throwable $e) { return '—'; } };
-    $fmtDateTime = function ($value) { if (!$value) return '—'; try { return \Carbon\Carbon::parse($value)->format('d/m/Y H:i'); } catch (\Throwable $e) { return '—'; } };
     $number = fn ($value, $decimals = 2) => rtrim(rtrim(number_format((float) $value, $decimals, '.', ','), '0'), '.');
     $money = fn ($value) => '$' . number_format((float) $value, 2, '.', ',');
     $patientName = $solicitud->nombre_paciente ?: '—';
-    $birthDate = $fmtDate($solicitud->fecha_nacimiento ?? null);
+    $birthDate = \App\Support\DocumentDate::format($solicitud->fecha_nacimiento ?? null);
     $age = $solicitud->edad ?? (($solicitud->fecha_nacimiento ?? null) ? \Carbon\Carbon::parse($solicitud->fecha_nacimiento)->age : '—');
     $gender = ($solicitud->sexo ?? null) === 'M' ? 'Masculino' : (($solicitud->sexo ?? null) === 'F' ? 'Femenino' : '—');
     $allergies = $solicitud->alergias ?: '—'; $diagnosis = $solicitud->diagnostico ?: '—';

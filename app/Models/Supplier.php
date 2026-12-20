@@ -39,6 +39,8 @@ class Supplier extends Model
         'additional_document_path',
         'status',
         'created_by',
+        'farmasoma_provider_id',
+        'farmasoma_link_id',
     ];
 
     public static function statuses(): array

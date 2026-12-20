@@ -1489,7 +1489,15 @@ test('numbered mixtures have independent medication tables, per-mixture charges,
                 await dialog.locator('[name=institution_id]').selectOption('1');
                 await dialog.locator('[name=hospital_id]').selectOption('1');
                 await waitForCatalog(dialog);
-                await enterBreakdown(dialog, 'Medicamento A');
+                // Las presentaciones solo se ofrecen para los medicamentos de la receta, así que la mezcla 1 lleva A y B.
+                const firstRecipe = dialog.locator('[data-qw-recipe-mixture="1"]');
+                await firstRecipe.locator('[data-qw-recipe-medicine]').first().fill('Medicamento A');
+                await firstRecipe.locator('[data-qw-recipe-concentration]').first().fill('100');
+                await firstRecipe.locator('[data-qw-recipe-add]').click();
+                await firstRecipe.locator('[data-qw-recipe-medicine]').nth(1).fill('Medicamento B');
+                await firstRecipe.locator('[data-qw-recipe-concentration]').nth(1).fill('100');
+                await dialog.locator('[data-qw-next]').click();
+                await dialog.locator('[data-qw-step="2"]').waitFor();
                 const mixture = number => dialog.locator(`[data-qw-mixture="${number}"]`);
                 const add = async (number, name, quantity) => {
                     await mixture(number).getByRole('combobox', { name: 'Buscar medicamento' }).fill(name);

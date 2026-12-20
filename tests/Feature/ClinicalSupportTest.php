@@ -98,6 +98,34 @@ class ClinicalSupportTest extends TestCase
         return app(ClinicalReviewService::class)->evaluate($this->request($data), 'nutricionales', app(ClinicalPayload::class)->normalize('nutricionales', $data), 'submission');
     }
 
+    public function test_integration_can_require_agent_review_without_optional_context(): void
+    {
+        $this->fake();
+        $data = $this->data();
+        unset($data['clinical_context']);
+        $case = app(ClinicalPayload::class)->normalize('nutricionales', $data);
+        $rules = (new \App\Http\Requests\Api\Internal\PrevalidateMixtureRequest)->rules();
+        $validated = \Illuminate\Support\Facades\Validator::make([
+            'medical_unit_code' => 'TEST',
+            'catalog_type' => 'npt',
+            'items' => [['product_code' => 'TEST', 'presentation_code' => 'TEST', 'quantity' => 1, 'unit' => 'ml']],
+            'review_context' => ['requested' => true],
+        ], $rules)->validate();
+        $request = Request::create('/api/internal/v1/mixture-requests/prevalidate', 'POST', [
+            'review_context' => $validated['review_context'],
+        ]);
+        $request->setUserResolver(fn () => $this->user);
+        $review = app(ClinicalReviewService::class)->evaluate(
+            $request, 'nutricionales', $case, 'integration_preview', requireAgent: true,
+        );
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($call) => $call->url() === 'https://api.openai.com/v1/responses'
+            && ! str_contains($call['input'], 'IDENTIDAD_PRIVADA')
+            && data_get(json_decode($call['input'], true), 'case.clinical_context.clinical_indication') === '');
+        $this->assertSame('test-model', $review->result['model']);
+        $this->assertFalse($review->can_submit);
+    }
+
     public function test_npt_choice_routes_validation_to_its_reviewed_manual_without_mixing_populations(): void
     {
         $adult = ClinicalSource::findOrFail(1);

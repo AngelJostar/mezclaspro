@@ -13,6 +13,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -21,7 +22,7 @@ use Illuminate\View\View;
 
 class LaboratoryPurchaseOrderController extends Controller
 {
-    public function create(Laboratory $laboratory): View
+    public function create(Laboratory $laboratory, PurchaseOrderSyncService $syncService): View
     {
         $laboratories = Laboratory::query()
             ->withCount(['warehouses as active_warehouses_count' => fn ($query) => $query->where('is_active', true)])
@@ -40,7 +41,29 @@ class LaboratoryPurchaseOrderController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $supplierOptions = Supplier::query()
+        $user = auth()->user();
+        $useFarmasomaProviders = $syncService->isEligible($user);
+        $farmasomaProviders = $useFarmasomaProviders ? $syncService->providers($user) : null;
+        $supplierOptions = $farmasomaProviders === null
+            ? $this->localSupplierOptions()
+            : collect($farmasomaProviders['options'])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $providerCatalogFeedback = $farmasomaProviders['error'] ?? null;
+        $farmasomaLinkId = $farmasomaProviders['link_id'] ?? null;
+
+        return view('admin.oncologicos.laboratory.purchase-orders.create', compact(
+            'laboratory',
+            'laboratories',
+            'deliveryLaboratories',
+            'supplierOptions',
+            'providerCatalogFeedback',
+            'farmasomaLinkId',
+            'useFarmasomaProviders',
+        ))->with('inventoryDestinations', LaboratoryPurchaseOrder::INVENTORY_DESTINATIONS);
+    }
+
+    private function localSupplierOptions(): Collection
+    {
+        return Supplier::query()
             ->availableForPurchases()
             ->orderBy('name')
             ->get()
@@ -58,13 +81,6 @@ class LaboratoryPurchaseOrderController extends Controller
                 'bank_details' => $supplier->bank_details,
             ])
             ->values();
-
-        return view('admin.oncologicos.laboratory.purchase-orders.create', compact(
-            'laboratory',
-            'laboratories',
-            'deliveryLaboratories',
-            'supplierOptions',
-        ))->with('inventoryDestinations', LaboratoryPurchaseOrder::INVENTORY_DESTINATIONS);
     }
 
     public function products(Request $request, Laboratory $laboratory, PurchaseOrderCatalogService $catalog): JsonResponse
@@ -97,6 +113,9 @@ class LaboratoryPurchaseOrderController extends Controller
 
     public function store(Request $request, Laboratory $laboratory, PurchaseOrderCatalogService $catalog, PurchaseOrderSyncService $syncService): RedirectResponse|JsonResponse
     {
+        $creator = $request->user();
+        $useFarmasomaProviders = $syncService->isEligible($creator);
+
         $request->merge([
             'is_credit' => $request->input('is_credit', 0),
             'due_date' => $request->input('due_date', $request->input('proposed_delivery_at', $request->input('requested_at'))),
@@ -104,12 +123,12 @@ class LaboratoryPurchaseOrderController extends Controller
 
         $validated = $request->validate([
             'department' => ['required', 'string', 'max:255'],
-            'supplier' => ['required', 'string', 'max:255'],
-            'supplier_rfc' => ['nullable', 'string', 'max:20'],
-            'supplier_bank_details' => ['nullable', 'string', 'max:2000'],
-            'supplier_address' => ['nullable', 'string', 'max:2000'],
-            'supplier_contact' => ['nullable', 'string', 'max:255'],
-            'supplier_phone' => ['nullable', 'string', 'max:40'],
+            'supplier' => [Rule::excludeIf($useFarmasomaProviders), 'required', 'string', 'max:255'],
+            'supplier_rfc' => [$useFarmasomaProviders ? 'required' : 'nullable', 'string', 'max:20'],
+            'supplier_bank_details' => [Rule::excludeIf($useFarmasomaProviders), 'nullable', 'string', 'max:2000'],
+            'supplier_address' => [Rule::excludeIf($useFarmasomaProviders), 'nullable', 'string', 'max:2000'],
+            'supplier_contact' => [Rule::excludeIf($useFarmasomaProviders), 'nullable', 'string', 'max:255'],
+            'supplier_phone' => [Rule::excludeIf($useFarmasomaProviders), 'nullable', 'string', 'max:40'],
             'quotation_number' => ['nullable', 'string', 'max:255'],
             'supplier_email' => ['nullable', 'email', 'max:255'],
             'supplier_fax' => ['nullable', 'string', 'max:40'],
@@ -134,9 +153,9 @@ class LaboratoryPurchaseOrderController extends Controller
             'due_date' => ['required', 'date'],
             'is_credit' => ['required', 'boolean'],
             'credit_days' => ['nullable', 'integer', 'min:1', 'max:366', 'required_if:is_credit,1'],
+            'oc_link_id' => ['nullable', 'uuid'],
         ]);
 
-        $creator = $request->user();
         $validated['order_type'] = LaboratoryPurchaseOrder::orderTypeForDestination($validated['inventory_destination']);
         $validated['prepared_by'] = trim(($creator?->name ?? '') . ' ' . ($creator?->lastname ?? ''));
 
@@ -158,6 +177,10 @@ class LaboratoryPurchaseOrderController extends Controller
         }
         if ($errors) {
             throw ValidationException::withMessages($errors);
+        }
+
+        if ($useFarmasomaProviders) {
+            $validated = array_merge($validated, $this->authorizedSupplierFields($validated, $syncService->providers($creator)));
         }
 
         $items = collect($validated['items'])
@@ -187,7 +210,7 @@ class LaboratoryPurchaseOrderController extends Controller
 
         unset($validated['items']);
 
-        $order = DB::transaction(function () use ($laboratory, $validated, $items, $details, $subtotal, $discount, $taxRate, $taxAmount, $total) {
+        $order = DB::transaction(function () use ($laboratory, $validated, $items, $details, $subtotal, $discount, $taxRate, $taxAmount, $total, $useFarmasomaProviders) {
             $order = $laboratory->purchaseOrders()->create([
                 ...$validated,
                 'folio' => 'PENDIENTE-' . Str::uuid(),
@@ -207,7 +230,9 @@ class LaboratoryPurchaseOrderController extends Controller
                 'folio' => 'OC' . str_pad((string) $order->id, 3, '0', STR_PAD_LEFT),
             ]);
 
-            $this->syncSupplierCatalog($validated);
+            if (! $useFarmasomaProviders) {
+                $this->syncSupplierCatalog($validated);
+            }
 
             return $order;
         });
@@ -244,6 +269,7 @@ class LaboratoryPurchaseOrderController extends Controller
     public function sync(Laboratory $laboratory, LaboratoryPurchaseOrder $purchaseOrder, PurchaseOrderSyncService $syncService): RedirectResponse
     {
         abort_unless($purchaseOrder->laboratory_id === $laboratory->id, 404);
+        abort_unless((int) $purchaseOrder->created_by === (int) auth()->id(), 403);
         $result = $syncService->sync($purchaseOrder->loadMissing('warehouse'));
 
         return back()->with(
@@ -252,6 +278,34 @@ class LaboratoryPurchaseOrderController extends Controller
                 ? "La orden {$purchaseOrder->folio} se registro en Ordenes de Compra."
                 : $result['message']
         );
+    }
+
+    private function authorizedSupplierFields(array $orderData, array $catalog): array
+    {
+        $rfc = Str::upper(trim($orderData['supplier_rfc']));
+        $supplier = collect($catalog['options'])->firstWhere('rfc', $rfc);
+
+        if ($supplier === null) {
+            throw ValidationException::withMessages([
+                'supplier_rfc' => $catalog['error'] ?? 'Selecciona un proveedor autorizado en Farmasoma.',
+            ]);
+        }
+
+        $linkId = $catalog['link_id'] ?? null;
+        if ($linkId === null || $linkId !== ($orderData['oc_link_id'] ?? null)) {
+            throw ValidationException::withMessages([
+                'supplier_rfc' => 'El vínculo con Farmasoma cambió. Vuelve a abrir la orden y selecciona el proveedor.',
+            ]);
+        }
+
+        return [
+            'supplier' => $supplier['name'],
+            'supplier_rfc' => $supplier['rfc'],
+            'supplier_bank_details' => $supplier['bank_details'],
+            'supplier_address' => $supplier['address'],
+            'supplier_contact' => $supplier['contact_name'],
+            'supplier_phone' => $supplier['phone'],
+        ];
     }
 
     private function syncSupplierCatalog(array $orderData): void
@@ -268,6 +322,10 @@ class LaboratoryPurchaseOrderController extends Controller
                 fn ($query) => $query->whereRaw('LOWER(name) = ?', [Str::lower($name)])
             )
             ->first() ?? new Supplier();
+
+        if ($supplier->farmasoma_provider_id) {
+            return;
+        }
 
         $supplier->fill([
             'name' => $name,

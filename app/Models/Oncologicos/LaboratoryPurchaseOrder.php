@@ -67,6 +67,7 @@ class LaboratoryPurchaseOrder extends Model
         'oc_synced_at',
         'oc_remote_id',
         'oc_remote_folio',
+        'oc_link_id',
         'oc_sync_attempts',
         'oc_last_sync_attempt_at',
     ];

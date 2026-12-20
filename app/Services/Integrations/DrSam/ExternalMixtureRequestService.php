@@ -2,10 +2,12 @@
 
 namespace App\Services\Integrations\DrSam;
 
+use App\Http\Requests\Api\Internal\PrevalidateMixtureRequest;
 use App\Models\ExternalMixtureRequest;
 use App\Models\Hospital;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Illuminate\Validation\ValidationException;
 
@@ -37,7 +39,16 @@ class ExternalMixtureRequestService
                 return [$existing, false];
             }
 
-            $result = $this->prevalidation->validate($hospital, $payload);
+            $validation = $payload;
+            $format = $payload['clinical']['format'] ?? null;
+            $typedNpt = $payload['catalog_type'] === 'npt' && is_array($format) && array_key_exists('npt_mode', $format);
+            if ($typedNpt) {
+                Validator::make(['format' => $format], PrevalidateMixtureRequest::nptFormatRules('format'))->validate();
+            }
+            if ($payload['catalog_type'] === 'npt' && ($typedNpt || data_get($payload, 'clinical.format.pediatric_rules_required') === true)) {
+                $validation['pediatric_format'] = $payload['clinical']['format'];
+            }
+            $result = $this->prevalidation->validate($hospital, $validation);
             if (! $result['valid']) {
                 throw ValidationException::withMessages([
                     'items' => collect($result['errors'])->pluck('message')->filter()->values()->all(),
@@ -52,7 +63,11 @@ class ExternalMixtureRequestService
                 'catalog_version' => $result['catalog_version'],
                 'status' => 'received',
                 'payload_hash' => $hash,
-                'payload' => $payload,
+                'payload' => $typedNpt ? array_replace($payload, [
+                    'normalized_npt_items' => collect($result['items'])->map(fn ($item) => [
+                        'volume_ml' => $item['volume_ml'], 'catalog_quantity' => $item['catalog_quantity'],
+                    ])->all(),
+                ]) : $payload,
                 'received_at' => now(),
             ]);
 

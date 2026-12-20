@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\Oncologicos\LaboratoryPurchaseOrderController;
+use App\Models\Oncologicos\Laboratory;
 use App\Models\Oncologicos\LaboratoryPurchaseOrder;
-use App\Models\Warehouse;
 use App\Models\User;
+use App\Models\Warehouse;
+use App\Services\Integrations\PurchaseOrders\PurchaseOrderSyncService;
 use App\Services\PurchaseOrderCatalogService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +17,10 @@ use Tests\TestCase;
 
 class PurchaseOrderCatalogTest extends TestCase
 {
+    private const FARMASOMA_ORDERS_URL = 'https://orders.test/api/integrations/mezclas/purchase-orders';
+
+    private const FARMASOMA_LINK_ID = '10a35884-6290-4d59-a89b-f51a26888ab1';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -48,6 +55,7 @@ class PurchaseOrderCatalogTest extends TestCase
             '2026_08_20_000007_create_suppliers_table.php',
             '2026_09_04_000001_create_consumable_inventory_tables.php',
             '2026_10_22_000001_add_oc_sync_fields_to_laboratory_purchase_orders_table.php',
+            '2026_12_14_000001_add_farmasoma_link_to_laboratory_purchase_orders.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
@@ -241,34 +249,141 @@ class PurchaseOrderCatalogTest extends TestCase
     public function test_store_sends_the_order_to_the_central_purchase_order_system(): void
     {
         $this->withoutPurchaseAuthorization();
-        config()->set('services.purchase_orders.api_url', 'https://orders.test/api/integrations/mezclas/purchase-orders');
-        config()->set('services.purchase_orders.token', 'secret');
-        Http::fake([
-            'https://orders.test/*' => Http::response([
-                'message' => 'Orden registrada correctamente.',
-                'purchase_order' => ['id' => 99, 'folio' => 'OC-501'],
-            ], 201),
-        ]);
+        $this->actingAs($this->farmasomaBuyer());
+        $this->fakeFarmasoma();
+        DB::table('suppliers')->insert(['name' => 'Datos locales desactualizados', 'rfc' => 'AAA010101AAA', 'status' => 'active']);
 
-        $payload = $this->payload() + [
+        $payload = array_replace($this->payload(), [
             'supplier_rfc' => 'AAA010101AAA',
+            'supplier_bank_details' => 'Una cuenta capturada en el navegador',
+            'oc_link_id' => self::FARMASOMA_LINK_ID,
             'is_credit' => 1,
             'credit_days' => 30,
             'due_date' => '2026-10-04',
-        ];
+        ]);
 
         $this->postJson($this->url('store').'?purchase_popup=1', $payload)
             ->assertCreated()
             ->assertJsonPath('oc_sync.status', 'synced')
-            ->assertJsonPath('oc_sync.folio', 'OC-501');
+            ->assertJsonPath('oc_sync.folio', 'OC-MP-1');
 
         $order = LaboratoryPurchaseOrder::sole();
         $this->assertSame('synced', $order->oc_sync_status);
-        $this->assertSame('OC-501', $order->oc_remote_folio);
-        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer secret')
+        $this->assertSame('OC-MP-1', $order->oc_remote_folio);
+        $this->assertSame('Proveedor autorizado', $order->supplier);
+        $this->assertSame('Contacto de compras', $order->supplier_contact);
+        $this->assertSame('55 1234 5678', $order->supplier_phone);
+        $this->assertSame('Dirección fiscal', $order->supplier_address);
+        $this->assertSame("Banco: Banco de prueba\nCuenta: 000123", $order->supplier_bank_details);
+        $this->assertDatabaseHas('suppliers', ['name' => 'Datos locales desactualizados', 'rfc' => 'AAA010101AAA']);
+        Http::assertSent(fn ($request) => $request->method() === 'POST'
+            && $request->hasHeader('Authorization', 'Bearer secret')
             && $request['external_folio'] === $order->folio
             && $request['provider_rfc'] === 'AAA010101AAA'
             && $request['credit_days'] === 30);
+    }
+
+    public function test_purchase_form_lists_only_current_farmasoma_providers_for_the_linked_flow(): void
+    {
+        $this->actingAs($this->farmasomaBuyer());
+        $this->fakeFarmasoma();
+        DB::table('suppliers')->insert([
+            ['name' => 'Datos locales desactualizados', 'rfc' => 'AAA010101AAA', 'status' => 'active'],
+            ['name' => 'Proveedor solo local', 'rfc' => 'BBB010101BBB', 'status' => 'active'],
+        ]);
+        request()->merge(['purchase_popup' => true]);
+
+        $view = app(LaboratoryPurchaseOrderController::class)->create(Laboratory::findOrFail(1), app(PurchaseOrderSyncService::class));
+
+        $data = $view->getData();
+        $this->assertSame(['Proveedor autorizado'], $data['supplierOptions']->pluck('name')->all());
+        $this->assertSame('Contacto de compras', $data['supplierOptions']->sole()['contact_name']);
+        $this->assertSame(self::FARMASOMA_LINK_ID, $data['farmasomaLinkId']);
+        $this->assertTrue($data['useFarmasomaProviders']);
+    }
+
+    public function test_order_requires_a_current_authorized_provider_and_link(): void
+    {
+        $this->withoutPurchaseAuthorization();
+        $this->actingAs($this->farmasomaBuyer());
+        $this->fakeFarmasoma();
+
+        foreach ([
+            ['supplier_rfc' => 'BBB010101BBB', 'oc_link_id' => self::FARMASOMA_LINK_ID],
+            ['supplier_rfc' => 'AAA010101AAA', 'oc_link_id' => '4eae9d6d-4271-4051-ab7c-ca98ae36d890'],
+        ] as $data) {
+            $this->postJson($this->url('store'), array_replace($this->payload(), $data))
+                ->assertUnprocessable()->assertJsonValidationErrors('supplier_rfc');
+        }
+
+        $this->assertSame(0, LaboratoryPurchaseOrder::count());
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+    }
+
+    public function test_catalog_reports_an_old_farmasoma_response_even_when_it_contains_a_valid_provider(): void
+    {
+        $buyer = $this->farmasomaBuyer();
+        config()->set('services.purchase_orders.api_url', self::FARMASOMA_ORDERS_URL);
+        config()->set('services.purchase_orders.token', 'secret');
+        $basicProvider = ['name' => 'Proveedor autorizado', 'rfc' => 'AAA010101AAA'];
+        $responses = Http::sequence()
+            ->push(['providers' => [$basicProvider], 'link_id' => self::FARMASOMA_LINK_ID])
+            ->push(['providers' => [$basicProvider + [
+                'contact_name' => null, 'phone' => null, 'address' => null, 'bank_details' => null,
+            ]], 'link_id' => self::FARMASOMA_LINK_ID]);
+        Http::fake([self::FARMASOMA_ORDERS_URL.'/providers*' => $responses]);
+
+        $service = app(PurchaseOrderSyncService::class);
+        $oldCatalog = $service->providers($buyer);
+        $this->assertSame('AAA010101AAA', $oldCatalog['options'][0]['rfc']);
+        $this->assertStringContainsString('datos incompletos', $oldCatalog['error']);
+        $this->assertNull($service->providers($buyer)['error']);
+    }
+
+    private function farmasomaBuyer(): User
+    {
+        Schema::table('users', function (Blueprint $table) {
+            $table->string('username')->nullable();
+            $table->boolean('is_active')->default(true);
+        });
+        Schema::create('roles', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('guard_name');
+        });
+        Schema::create('model_has_roles', function (Blueprint $table) {
+            $table->unsignedBigInteger('role_id');
+            $table->unsignedBigInteger('model_id');
+            $table->string('model_type');
+        });
+        Schema::create('personnel_profiles', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->json('positions');
+        });
+
+        $buyer = User::create(['name' => 'Compradora', 'username' => 'compradora', 'is_active' => true]);
+        $roleId = DB::table('roles')->insertGetId(['name' => 'Admin', 'guard_name' => 'web']);
+        DB::table('model_has_roles')->insert(['role_id' => $roleId, 'model_id' => $buyer->id, 'model_type' => $buyer->getMorphClass()]);
+        DB::table('personnel_profiles')->insert(['user_id' => $buyer->id, 'positions' => json_encode(['Responsable sanitario'])]);
+
+        return $buyer;
+    }
+
+    private function fakeFarmasoma(): void
+    {
+        config()->set('services.purchase_orders.api_url', self::FARMASOMA_ORDERS_URL);
+        config()->set('services.purchase_orders.token', 'secret');
+        Http::fake([
+            self::FARMASOMA_ORDERS_URL.'/providers*' => Http::response([
+                'providers' => [[
+                    'name' => 'Proveedor autorizado', 'rfc' => 'AAA010101AAA', 'contact_name' => 'Contacto de compras',
+                    'phone' => '55 1234 5678', 'address' => 'Dirección fiscal', 'bank_details' => "Banco: Banco de prueba\nCuenta: 000123",
+                ]],
+                'link_id' => self::FARMASOMA_LINK_ID,
+            ]),
+            self::FARMASOMA_ORDERS_URL => Http::response(['purchase_order' => ['id' => 99, 'folio' => 'OC-MP-1']], 201),
+        ]);
     }
 
     public function test_one_order_cannot_mix_subwarehouses_or_warehouses_across_its_lines(): void

@@ -35,6 +35,19 @@
             </div>
         </header>
 
+        @include('admin.suppliers.partials.farmasoma-feedback')
+        @if ($supplier->farmasoma_provider_id)
+            <p class="mt-4 text-sm font-medium text-emerald-700">Registrado en Farmasoma.</p>
+        @elseif ($farmasomaConfigured)
+            <form method="POST" action="{{ route('admin.suppliers.farmasoma.send', $supplier) }}" class="mt-4 flex flex-wrap items-center gap-3">
+                @csrf
+                <span class="text-sm text-gray-700">Alta pendiente en Farmasoma.</span>
+                @if ($supplier->status === \App\Models\Supplier::STATUS_ACTIVE)
+                    <button type="submit" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">Enviar a Farmasoma</button>
+                @endif
+            </form>
+        @endif
+
         <dl class="grid gap-x-8 gap-y-6 py-6 sm:grid-cols-2 lg:grid-cols-4">
             @foreach ([
                 ['Nombre comercial', $supplier->commercial_name],

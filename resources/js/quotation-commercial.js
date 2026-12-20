@@ -129,7 +129,11 @@ function initCommercialQuotation() {
         if (!catalog || loading || busy || document.activeElement !== search) return;
         const term = normalize(search.value).trim();
         if (!term) return;
-        const products = section.recipe ? [...new Map(catalog.products.map(product => [normalize(product.name), product])).values()] : catalog.products;
+        // Las presentaciones se ofrecen solo para los medicamentos de la receta de esta mezcla.
+        const recipeNames = new Set(recipeRows(number).map(row => normalize(row.medicine)).filter(Boolean));
+        const related = catalog.products.filter(product => recipeNames.has(normalize(product.name)));
+        const products = section.recipe ? [...new Map(catalog.products.map(product => [normalize(product.name), product])).values()]
+            : related.length ? related : catalog.products;
         const matches = products.filter(product => normalize(section.recipe ? product.name : `${product.name} ${product.brand} ${product.presentation}`).includes(term));
         for (const product of matches.slice(0, 5)) {
             const row = el('div', undefined, 'qw-result');

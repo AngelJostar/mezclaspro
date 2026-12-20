@@ -37,16 +37,16 @@ class ClinicalReviewService
         return hash_hmac('sha256', json_encode($sort($data), JSON_THROW_ON_ERROR), config('app.key'));
     }
 
-    public function evaluate(Request $request, string $kind, array $case, string $purpose, ?int $target = null): ClinicalReview
+    public function evaluate(Request $request, string $kind, array $case, string $purpose, ?int $target = null, bool $requireAgent = false): ClinicalReview
     {
         $agent = $this->evidence->agent();
         $mode = $kind === 'nutricionales' ? ($case['mixtures'][0]['mode'] ?? '') : null;
         $sources = $this->evidence->sources($kind, $mode);
-        $hasOptionalClinicalContext = collect($case['clinical_context'] ?? [])
+        $runAgent = $requireAgent || collect($case['clinical_context'] ?? [])
             ->contains(fn ($value) => trim((string) $value) !== '');
         // Track the full category to invalidate receipts if either population's library changes.
         $sourcesFingerprint = $this->evidence->fingerprint($kind, null, $agent);
-        $issues = $hasOptionalClinicalContext
+        $issues = $runAgent
             ? $this->evidence->limitations($kind, $sources, $mode)
             : [];
         $ruleEvaluation = $kind === 'nutricionales'
@@ -55,15 +55,15 @@ class ClinicalReviewService
         $analysisCase = $case;
         $analysisCase['deterministic_validation'] = $ruleEvaluation['evaluations'];
         $result = [
-            'status' => $hasOptionalClinicalContext ? 'needs_review' : 'no_blockers',
-            'summary' => $hasOptionalClinicalContext
+            'status' => $runAgent ? 'needs_review' : 'no_blockers',
+            'summary' => $runAgent
                 ? 'Revision pendiente del profesional responsable.'
                 : 'Validacion realizada con las reglas activas.',
             'findings' => [],
             'coverage' => [],
             'model' => null,
         ];
-        if ($hasOptionalClinicalContext) {
+        if ($runAgent) {
             if (!$agent?->is_active) $issues[] = 'El agente de soporte clinico esta inactivo. Solicita su configuracion al superadministrador.';
             elseif (count($sources) > 20 || strlen(json_encode($sources)) > 250000) $issues[] = 'Las fuentes exceden el limite de revision. Reduce su alcance antes de continuar.';
             else {
@@ -71,7 +71,7 @@ class ClinicalReviewService
                 catch (\RuntimeException $e) { $issues[] = $e->getMessage(); }
             }
         }
-        if ($hasOptionalClinicalContext && !hash_equals($sourcesFingerprint, $this->evidence->fingerprint($kind))) {
+        if ($runAgent && !hash_equals($sourcesFingerprint, $this->evidence->fingerprint($kind))) {
             $issues[] = 'Las fuentes o la configuracion cambiaron durante la revision. Vuelve a validar.';
         }
         $aiFindings = array_map(
@@ -133,7 +133,7 @@ class ClinicalReviewService
         // Optional clinical context does not block a structurally complete mixture review.
         // Missing evidence, incomplete model responses and local checks still cannot be overridden.
         $complete = !$issues
-            && (!$hasOptionalClinicalContext || (count($result['coverage']) === 4
+            && (!$runAgent || (count($result['coverage']) === 4
                 && !collect($result['coverage'])->contains(fn ($c) => $c['state'] !== 'reviewed')))
             && !collect($result['findings'])->contains(fn ($f) => ($f['category'] ?? '') !== 'missing_clinical_context'
                 && !in_array($f['severity'], ['information', 'authorization', 'advisory'], true));
@@ -219,7 +219,10 @@ class ClinicalReviewService
         return ClinicalReview::create(['id' => (string) Str::uuid(), 'user_id' => $request->user()->id,
             'kind' => $kind, 'purpose' => $purpose, 'target_id' => $target,
             'payload_hash' => $this->fingerprint($request->all()), 'context_hash' => $this->fingerprint($case),
-            'sources_hash' => $sourcesFingerprint, 'session_hash' => $this->sessionHash($request),
+            'sources_hash' => $sourcesFingerprint,
+            'session_hash' => $purpose === 'integration_preview'
+                ? hash_hmac('sha256', 'integration-preview:'.$request->user()->id, config('app.key'))
+                : $this->sessionHash($request),
             'clinical_context' => $case['clinical_context'] ?? [],
             'can_submit' => $canSubmit && $purpose === 'submission', 'result' => $result, 'expires_at' => now()->addMinutes(15)]);
     }

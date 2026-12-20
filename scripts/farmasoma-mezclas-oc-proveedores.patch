@@ -1,0 +1,141 @@
+diff --git a/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+index 134dafd..01dff27 100644
+--- a/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
++++ b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+@@ -9,6 +9,7 @@ use App\Models\PurchaseOrder;
+ use App\Models\User;
+ use Brick\Math\BigDecimal;
+ use Brick\Math\RoundingMode;
++use Illuminate\Database\Eloquent\Builder;
+ use Illuminate\Database\UniqueConstraintViolationException;
+ use Illuminate\Http\JsonResponse;
+ use Illuminate\Http\Request;
+@@ -21,14 +22,8 @@ class MezclasPurchaseOrderController extends Controller
+ {
+     public function __invoke(Request $request): JsonResponse
+     {
+-        $token = (string) config('mezclas_purchase_orders.token');
+-
+-        if ($token === '') {
+-            return response()->json(['message' => 'La recepción de órdenes de MezclasPro está desactivada.'], 503);
+-        }
+-
+-        if (! hash_equals($token, (string) $request->bearerToken())) {
+-            return response()->json(['message' => 'El token de MezclasPro no es válido.'], 401);
++        if ($failure = $this->authenticate($request)) {
++            return $failure;
+         }
+ 
+         if (! $request->isJson() || $request->query->count() !== 0) {
+@@ -68,16 +63,9 @@ class MezclasPurchaseOrderController extends Controller
+             'items.*.article.max' => 'La descripción de la partida supera los 255 caracteres admitidos por Farmasoma.',
+         ]);
+ 
+-        $buyerId = DB::table('mezclas_purchase_order_buyers')
+-            ->where('mezclas_user_id', $data['creator_id'])
+-            ->value('buyer_id');
+-        if ($buyerId === null) {
+-            return response()->json(['message' => 'Vincula la cuenta de MezclasPro con una cuenta de compras en Farmasoma.'], 403);
+-        }
+-
+-        $buyer = User::query()->find($buyerId);
+-        if (! $buyer?->canAccessBuyerSubrole('purchases') || ! $buyer->canNavigateTo('procurement.orders.create')) {
+-            return response()->json(['message' => 'La cuenta vinculada en Farmasoma requiere acceso para crear órdenes de compra.'], 403);
++        $buyer = $this->linkedBuyer($data['creator_id']);
++        if ($buyer instanceof JsonResponse) {
++            return $buyer;
+         }
+ 
+         $data['company_rfc'] = Str::upper($data['company_rfc']);
+@@ -110,9 +98,8 @@ class MezclasPurchaseOrderController extends Controller
+                     ]);
+                 }
+ 
+-                $providers = Provider::query()
++                $providers = $this->providersFor($buyer)
+                     ->whereRaw('UPPER(TRIM(rfc)) = ?', [$data['provider_rfc']])
+-                    ->when(! $allOrders, fn ($query) => $query->where('buyer_id', $buyer->id))
+                     ->limit(2)->get();
+ 
+                 if ($providers->count() !== 1) {
+@@ -161,6 +148,68 @@ class MezclasPurchaseOrderController extends Controller
+         }
+     }
+ 
++    public function providers(Request $request): JsonResponse
++    {
++        if ($failure = $this->authenticate($request)) {
++            return $failure;
++        }
++
++        $data = $request->validate([
++            'creator_id' => ['required', 'string', 'regex:/\A[1-9]\d{0,18}\z/'],
++        ]);
++
++        $buyer = $this->linkedBuyer($data['creator_id']);
++        if ($buyer instanceof JsonResponse) {
++            return $buyer;
++        }
++
++        $providers = $this->providersFor($buyer)->orderBy('business_name')
++            ->get(['business_name', 'rfc'])
++            ->groupBy(fn (Provider $provider) => Str::upper(trim((string) $provider->rfc)))
++            ->filter(fn ($matches, $rfc) => $rfc !== '' && $matches->count() === 1 && filled($matches->first()->business_name))
++            ->map(fn ($matches, $rfc) => ['name' => trim($matches->first()->business_name), 'rfc' => (string) $rfc])
++            ->values();
++
++        return response()->json(['providers' => $providers])->header('Cache-Control', 'private, no-store');
++    }
++
++    private function authenticate(Request $request): ?JsonResponse
++    {
++        $token = (string) config('mezclas_purchase_orders.token');
++        if ($token === '') {
++            return response()->json(['message' => 'La integración de órdenes de MezclasPro está desactivada.'], 503);
++        }
++
++        if (! hash_equals($token, (string) $request->bearerToken())) {
++            return response()->json(['message' => 'El token de MezclasPro no es válido.'], 401);
++        }
++
++        return null;
++    }
++
++    private function linkedBuyer(string $creatorId): User|JsonResponse
++    {
++        $buyerId = DB::table('mezclas_purchase_order_buyers')
++            ->where('mezclas_user_id', $creatorId)
++            ->value('buyer_id');
++        if ($buyerId === null) {
++            return response()->json(['message' => 'Vincula la cuenta de MezclasPro con una cuenta de compras en Farmasoma.'], 403);
++        }
++
++        $buyer = User::query()->find($buyerId);
++        if (! $buyer?->canAccessBuyerSubrole('purchases') || ! $buyer->canNavigateTo('procurement.orders.create')) {
++            return response()->json(['message' => 'La cuenta vinculada en Farmasoma requiere acceso para crear órdenes de compra.'], 403);
++        }
++
++        return $buyer;
++    }
++
++    private function providersFor(User $buyer): Builder
++    {
++        return Provider::query()
++            ->when(! $buyer->canManageAllRecordsIn('procurement'), fn ($query) => $query->where('buyer_id', $buyer->id));
++    }
++
+     private function resolveWarehouse(User $buyer, Company $company, string $companyRfc, string $sourceName): string
+     {
+         $aliases = config('mezclas_purchase_orders.warehouses');
+diff --git a/routes/api.php b/routes/api.php
+index 459936d..0587955 100644
+--- a/routes/api.php
++++ b/routes/api.php
+@@ -10,3 +10,7 @@ Route::post('webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])-
+ Route::post('integrations/mezclas/purchase-orders', MezclasPurchaseOrderController::class)
+     ->middleware('throttle:30,1')
+     ->name('integrations.mezclas.purchase-orders.store');
++
++Route::get('integrations/mezclas/purchase-orders/providers', [MezclasPurchaseOrderController::class, 'providers'])
++    ->middleware('throttle:30,1')
++    ->name('integrations.mezclas.purchase-orders.providers');

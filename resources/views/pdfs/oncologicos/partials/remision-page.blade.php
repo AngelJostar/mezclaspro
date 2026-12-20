@@ -12,10 +12,11 @@
         </td>
     </tr></table>
     <div class="blue-band">ENTREGA DE LAS MEZCLAS ONCOLÓGICAS PREPARADAS EN CMP</div>
-    <table class="meta"><tr><td>Fecha de envío: <strong>{{ $fmtDateTime($fechaEmision) }}</strong><br>Fecha de solicitud: <strong>{{ $fmtDateTime($solicitud->created_at ?? null) }}</strong></td><td class="text-right">No. Remisión: <strong>{{ $mix?->remision ?: '—' }}</strong></td></tr></table>
+    <table class="meta"><tr><td>Fecha de envío: <strong>{{ \App\Support\DocumentDate::format($fechaEmision, withTime: true) }}</strong><br>Fecha de solicitud: <strong>{{ \App\Support\DocumentDate::format($solicitud->created_at ?? null, withTime: true) }}</strong></td><td class="text-right">No. Remisión: <strong>{{ $mix?->remision ?: '—' }}</strong></td></tr></table>
     @if (!empty($priceList?->has_contract) && (!empty($priceList?->contract_number) || !empty($priceList?->contract_information)))
         <table class="meta"><tr><td><strong>Contrato:</strong> {{ $priceList->contract_number ?: '—' }}</td><td class="text-right">{{ $priceList->contract_information }}</td></tr></table>
     @endif
+    @include('pdfs.partials.remission-hospital', ['recipientHospital' => $solicitud->hospital ?? null])
     <div class="section-title">DATOS DEL PACIENTE</div>
     <table class="grid"><tr><th>Nombre completo</th><th>Fecha de nacimiento</th><th>Edad</th><th>Género</th><th>Alergias</th></tr><tr><td>{{ $patientName }}</td><td>{{ $birthDate }}</td><td>{{ $age }}</td><td>{{ $gender }}</td><td>{{ $allergies }}</td></tr></table>
     <table class="grid"><tr><th>Diagnóstico</th><th>Servicio</th><th>No. de expediente</th><th>Médico tratante</th></tr><tr><td>{{ $diagnosis }}</td><td>{{ $service }}</td><td>{{ $record }}</td><td>{{ $doctor }}</td></tr></table>

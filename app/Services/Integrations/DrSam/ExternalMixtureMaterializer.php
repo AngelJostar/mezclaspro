@@ -28,7 +28,7 @@ class ExternalMixtureMaterializer
     public function materialize(ExternalMixtureRequest $external): bool
     {
         if ($external->materialized_id) {
-            if ($external->materialized_type === 'npt') {
+            if ($external->materialized_type === 'npt' && ! isset($external->payload['normalized_npt_items'])) {
                 $request = Solicitud::query()->find($external->materialized_id);
                 if ($request) {
                     try {
@@ -105,10 +105,12 @@ class ExternalMixtureMaterializer
         ]);
         $detail = SolicitudDetail::query()->create([
             'via_administracion' => data_get($format, 'route') === 'Central' ? 'Central' : 'Periférica',
-            'tiempo_infusion_min' => (int) round(((float) data_get($format, 'infusion_hours', 24)) * 60),
+            'tiempo_infusion_min' => (isset($format['npt_mode']) || ($format['pediatric_rules_required'] ?? false) === true)
+                ? ($format['infusion_hours'] ?? 24)
+                : (int) round(((float) data_get($format, 'infusion_hours', 24)) * 60),
             'sobrellenado_ml' => data_get($format, 'overfill'),
             'volumen_total' => data_get($format, 'total_volume'),
-            'npt' => data_get($format, 'npt_type') === 'Pediatrica' ? 'INF' : 'ADULT',
+            'npt' => $format['npt_mode'] ?? (data_get($format, 'npt_type') === 'Pediatrica' ? 'INF' : 'ADULT'),
             'nombre_medico' => data_get($format, 'doctor_name', data_get($payload, 'clinical.doctor', 'Medico remitente')),
             'cedula' => data_get($format, 'professional_license', 'Sin cedula'),
             'fecha_hora_entrega' => data_get($format, 'delivery_at', now()->addDay()),
@@ -124,7 +126,7 @@ class ExternalMixtureMaterializer
             'estado' => 'pendiente',
         ]);
 
-        foreach ($payload['items'] as $item) {
+        foreach (array_values($payload['items']) as $index => $item) {
             $presentation = NutritionMedicinePresentation::query()
                 ->with('catalog')
                 ->where('external_code', $item['presentation_code'])
@@ -136,9 +138,13 @@ class ExternalMixtureMaterializer
             $price = (float) ($presentation->listItems()
                 ->where('nutri_medicine_list_id', $external->hospital->nutri_medicine_list_id)
                 ->value('precio_ml') ?? 0);
-            $quantity = (float) $item['quantity'];
+            $normalized = $payload['normalized_npt_items'][$index] ?? null;
+            if (isset($format['npt_mode']) && $normalized === null) {
+                throw new RuntimeException('Falta la conversión validada para el insumo NPT.');
+            }
+            $quantity = (float) ($normalized['volume_ml'] ?? $item['quantity']);
             $input = $presentation->catalog?->input;
-            $storedValue = $this->nptInputValue($quantity, $weight, data_get($format, 'npt_type'), $input);
+            $storedValue = $normalized['catalog_quantity'] ?? $this->nptInputValue($quantity, $weight, data_get($format, 'npt_type'), $input);
             SolicitudInput::query()->create([
                 'solicitud_id' => $request->id,
                 'input_id' => $inputId,

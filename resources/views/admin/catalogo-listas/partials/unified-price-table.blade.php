@@ -74,9 +74,10 @@
                                 : (float) ($presentation->presentacion_ml ?: 0);
                             $defaultDescription = trim($productName . ' ' . $presentationName);
                             $initialBottle = (float) old($inputPrefix . '.' . $rowIndex . '.price_bottle', 0);
-                            $initialUnit = $unitAmount > 0
-                                ? $initialBottle / $unitAmount
-                                : (float) old($inputPrefix . '.' . $rowIndex . '.price_unit', 0);
+                            $derivedUnit = $unitAmount > 0 ? $initialBottle / $unitAmount : 0;
+                            $initialUnit = $usesMilligrams && $unitAmount > 0
+                                ? $derivedUnit
+                                : (float) old($inputPrefix . '.' . $rowIndex . '.price_unit', $derivedUnit);
                             $initialDescription = old(
                                 $inputPrefix . '.' . $rowIndex . '.remission_description',
                                 $defaultDescription
@@ -123,7 +124,8 @@
                                 <div class="relative inline-block w-32">
                                     <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-xs font-semibold text-gray-500">$</span>
                                     <input type="number" min="0" step="0.0001" name="{{ $fieldName }}[price_bottle]"
-                                        class="price-bottle-input w-32 rounded border-gray-300 pl-7 text-right text-xs"
+                                        @readonly(! $usesMilligrams && $unitAmount <= 0)
+                                        class="price-bottle-input w-32 rounded border-gray-300 pl-7 text-right text-xs read-only:bg-gray-50"
                                         value="{{ number_format($initialBottle, 4, '.', '') }}">
                                 </div>
                             </td>
@@ -131,8 +133,10 @@
                                 <div class="relative inline-block w-32">
                                     <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-xs font-semibold text-gray-500">$</span>
                                     <input type="number" min="0" step="0.0001" name="{{ $fieldName }}[price_unit]"
-                                        class="price-derived-input w-32 rounded border-gray-200 bg-gray-50 pl-7 text-right text-xs"
-                                        value="{{ number_format($initialUnit, 4, '.', '') }}" readonly>
+                                        @readonly($usesMilligrams)
+                                        class="price-derived-input w-32 rounded border-gray-300 pl-7 text-right text-xs read-only:bg-gray-50"
+                                        aria-label="Precio por {{ Str::lower($chargeUnitLabel) }} de {{ $productName }} - {{ $presentationName }}"
+                                        value="{{ number_format($initialUnit, 4, '.', '') }}">
                                 </div>
                             </td>
                             @if ($usesChargeMethod)

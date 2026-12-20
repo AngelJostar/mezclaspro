@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Internal;
 
 use App\Http\Controllers\Controller;
 use App\Models\Hospital;
+use App\Services\Integrations\DrSam\NptCapture;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -14,6 +15,7 @@ class MedicalUnitCatalogController extends Controller
     public function npt(Request $request, string $externalCode): JsonResponse
     {
         $this->authorizeCatalogRead($request);
+        app(\App\Services\Integrations\DrSam\KliniNptLinkAccess::class)->check($request, $externalCode);
 
         $hospital = $this->hospital($externalCode);
         $list = $hospital->nutriMedicineList;
@@ -40,9 +42,14 @@ class MedicalUnitCatalogController extends Controller
                             : null,
                         'category' => $catalog->category?->name,
                         'input' => $catalog->input?->name,
+                        'capture_units' => array_combine(NptCapture::MODES, array_map(
+                            fn (string $mode) => $catalog->input ? NptCapture::options($catalog->input, $mode) : [],
+                            NptCapture::MODES,
+                        )),
                         'osmolarity' => $catalog->osmolaridad !== null ? (float) $catalog->osmolaridad : null,
                         'density_g_ml' => $catalog->densidad !== null ? (float) $catalog->densidad : null,
                         'price_per_ml' => (float) $item->precio_ml,
+                        'charge_by' => $item->charge_by ?: 'ml',
                     ];
                 })
                 ->values()
@@ -54,6 +61,7 @@ class MedicalUnitCatalogController extends Controller
     public function oncology(Request $request, string $externalCode): JsonResponse
     {
         $this->authorizeCatalogRead($request);
+        app(\App\Services\Integrations\DrSam\KliniNptLinkAccess::class)->denyNptCredential($request);
 
         $hospital = $this->hospital($externalCode);
         $list = $hospital->oncoMedicineList;

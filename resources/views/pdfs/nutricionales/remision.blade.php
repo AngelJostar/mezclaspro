@@ -27,8 +27,6 @@
 <body>
 @php
     $detail = $solicitud_detalles->solicitud_detail; $patient = $solicitud_detalles->solicitud_patient;
-    $fmtDate = function ($value) { if (!$value) return '—'; try { return \Carbon\Carbon::parse($value)->format('d/m/Y'); } catch (\Throwable $e) { return '—'; } };
-    $fmtDateTime = function ($value) { if (!$value) return '—'; try { return \Carbon\Carbon::parse($value)->format('d/m/Y H:i'); } catch (\Throwable $e) { return '—'; } };
     $number = fn ($value, $decimals = 3) => rtrim(rtrim(number_format((float) $value, $decimals, '.', ','), '0'), '.');
     $money = fn ($value) => '$' . number_format((float) $value, 2, '.', ',');
     $adjustUnit = function ($unit) use ($detail) { if (($detail?->npt ?? null) === 'ADULT') return ['g/Kg' => 'g/día', 'mEq/Kg' => 'mEq/día'][$unit] ?? $unit; return $unit; };
@@ -37,13 +35,24 @@
     $listItem = function ($item) { return $item?->presentation?->listItems?->first() ?? $item?->input?->nutritionMedicineCatalog?->presentations?->flatMap(fn ($presentation) => $presentation?->listItems ?? collect())->first(); };
     $documentName = function ($item) use ($genericName, $commercialName, $listItem, $imprimirMarcas) { $description = trim((string) ($listItem($item)?->descripcion_remision ?? '')); if ($description !== '') return $description; $generic = $genericName($item); $commercial = trim((string) $commercialName($item)); return $imprimirMarcas && $commercial !== '' && strcasecmp($generic, $commercial) !== 0 ? "$generic ($commercial)" : $generic; };
     $presentationName = fn ($item) => $item?->presentation?->presentacion ?? $item?->input?->nutritionMedicineCatalog?->presentations?->first()?->presentacion ?? '—';
-    $medicationLines = collect($pricingSummary['lines'] ?? []);
+    $pricingLines = collect($pricingSummary['lines'] ?? []);
+    $pricingByInput = $pricingLines->whereNotNull('solicitud_input_id')->keyBy('solicitud_input_id');
+    $pricingByPresentation = $pricingLines->whereNotNull('presentation_id')->keyBy('presentation_id');
     $billableInputs = collect($inputs_solicitud)->reject(function ($item) {
         $description = mb_strtolower(trim((string) ($item?->input?->description ?? '')));
         return str_contains($description, 'servicio de mezclado')
             || str_contains($description, 'preparación para npt')
             || str_contains($description, 'preparacion para npt');
-    })->values();
+    })->values()->filter([\App\Support\NutritionComponentVolume::class, 'isUsed']);
+    $medicationLines = $billableInputs->map(function ($item, $index) use ($pricingLines, $pricingByInput, $pricingByPresentation) {
+        if ($pricingByInput->isNotEmpty()) {
+            return $pricingByInput->get($item->id, []);
+        }
+        if ($pricingByPresentation->isNotEmpty()) {
+            return $pricingByPresentation->get($item->nutrition_medicine_presentation_id ?? null, []);
+        }
+        return $pricingLines->get($index, []);
+    });
     $remissionMode = $medicationLines->contains(fn ($line) => strtolower((string) ($line['unit_label'] ?? '')) === 'frasco') ? 'frasco' : 'ml';
     $logoFile = public_path('img/logo-cbta.jpg'); $prodifemLogo = file_exists($logoFile) ? 'file://' . $logoFile : null;
     $distributorLogo = null; if (!empty($distributor?->logo_path)) { $file = public_path('storage/' . $distributor->logo_path); $distributorLogo = file_exists($file) ? 'file://' . $file : null; }

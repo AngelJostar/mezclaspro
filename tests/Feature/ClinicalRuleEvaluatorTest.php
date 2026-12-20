@@ -15,6 +15,52 @@ class ClinicalRuleEvaluatorTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_pediatric_bridge_and_native_capture_return_the_same_rule_finding(): void
+    {
+        $rule = $this->rule([
+            'code' => 'TEST.BRIDGE.WATER', 'population' => 'pediatric', 'engine' => 'mathematical',
+            'configuration' => [
+                'source_variable' => 'groups.water.volume_ml', 'formula_template' => 'direct_value',
+                'operator' => '>=', 'threshold_value' => 60, 'unit' => 'mL',
+            ],
+        ]);
+        $category = Category::create(['name' => 'Macronutrientes']);
+        $input = Input::create(['description' => 'SOLUCION GLUCOSADA AL 50%', 'tipo_input' => 'adulto',
+            'orden_enum' => 1, 'unidad' => 'g/Kg', 'mult' => 2, 'div' => 1, 'category_id' => $category->id]);
+        $catalog = \App\Models\Nutricionales\NutritionMedicineCatalog::create([
+            'external_code' => 'BRIDGE-G', 'denominacion_generica' => $input->description,
+            'category_id' => $category->id, 'input_id' => $input->id, 'is_active' => true,
+        ]);
+        \App\Models\Nutricionales\NutritionMedicinePresentation::create([
+            'external_code' => 'BRIDGE-P', 'nutrition_medicine_catalog_id' => $catalog->id,
+            'denominacion_comercial' => 'Glucosa QA', 'presentacion_ml' => 100, 'is_available' => true,
+        ]);
+        $birth = today()->subMonths(3)->toDateString();
+        $native = app(ClinicalPayload::class)->normalize('nutricionales', [
+            'peso' => 3, 'fecha_nacimiento' => $birth, 'npt' => 'INF', 'via_administracion' => 'Central',
+            'volumen_total' => 25, 'tiempo_infusion_min' => 4,
+            "i_{$input->id}_g/Kg" => 12, 'nutrition_capture_unit' => [$input->id => 'ml'],
+        ]);
+        $expected = collect(app(ClinicalRuleEvaluator::class)->evaluate($native)['findings'])->firstWhere('rule_code', $rule->code);
+        $actual = collect(app(\App\Services\Integrations\DrSam\PediatricNutritionRules::class)->evaluate([
+            'weight' => 3, 'birth_date' => $birth, 'route' => 'Central', 'total_volume' => 25, 'infusion_hours' => 4,
+        ], [['product_code' => 'BRIDGE-G', 'presentation_code' => 'BRIDGE-P', 'quantity' => 12, 'unit' => 'ml']]))
+            ->firstWhere('rule_code', $rule->code);
+
+        $this->assertNotNull($expected);
+        $this->assertNotNull($actual);
+        $this->assertSame($expected['message'], $actual['message']);
+        $this->assertSame($expected['severity'], $actual['severity']);
+
+        $input->update(['unidad' => 'ml']);
+        $normalized = null;
+        app(\App\Services\Integrations\DrSam\PediatricNutritionRules::class)->evaluate([
+            'weight' => 3, 'birth_date' => $birth, 'route' => 'Central', 'total_volume' => 25, 'infusion_hours' => 4,
+        ], [['product_code' => 'BRIDGE-G', 'presentation_code' => 'BRIDGE-P', 'quantity' => 12, 'unit' => 'ml']], $normalized);
+        $this->assertSame(12.0, data_get($normalized, 'mixtures.0.components.0.volume_ml'));
+        $this->assertSame('catalog', data_get($normalized, 'mixtures.0.components.0.capture_mode'));
+    }
+
     public function test_active_mathematical_rule_generates_a_deterministic_finding(): void
     {
         $this->rule([

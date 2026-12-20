@@ -1,4 +1,8 @@
 <div class="corporate-notifications" wire:poll.10s>
+    @php
+        $pendingFarmasomaLinks = $this->pendingFarmasomaLinks;
+        $totalPending = $this->unreadCount + count($pendingFarmasomaLinks);
+    @endphp
     <x-dropdown align="right" width="64" dropdownClasses="corporate-dropdown-panel">
         <x-slot name="trigger">
                 <button type="button"
@@ -6,9 +10,9 @@
                     x-bind:aria-expanded="open.toString()" aria-haspopup="true" aria-label="Notificaciones" title="Notificaciones">
                     <span class="corporate-notifications__icon" wire:ignore><i data-lucide="bell" aria-hidden="true"></i></span>
                     <span class="corporate-notifications__label">Notificaciones</span>
-                    @if ($this->unreadCount)
+                    @if ($totalPending)
                         <span class="corporate-notifications__badge">
-                            {{ $this->unreadCount > 99 ? '99+' : $this->unreadCount }}
+                            {{ $totalPending > 99 ? '99+' : $totalPending }}
                         </span>
                     @endif
                 </button>
@@ -17,6 +21,14 @@
 
         <x-slot name="content">
             <div class="corporate-notifications__list">
+                @foreach ($pendingFarmasomaLinks as $linkRequest)
+                    <div class="border-b border-blue-100 bg-blue-50">
+                        <x-dropdown-link href="{{ route('profile.farmasoma-links.index') }}">
+                            <strong class="block">Solicitud de vínculo con Farmasoma</strong>
+                            <span>{{ $linkRequest['buyer_name'] }} · Pendiente de tu confirmación</span>
+                        </x-dropdown-link>
+                    </div>
+                @endforeach
                 @if ($this->notifications->count())
                     <ul class="divide-y">
                         @foreach ($this->notifications as $notification)
@@ -56,7 +68,7 @@
                             </button>
                         </div>
                     @endif
-                @else
+                @elseif ($pendingFarmasomaLinks === [])
                     <div class="px-4 py-2">
                         No tienes notificaciones
                     </div>

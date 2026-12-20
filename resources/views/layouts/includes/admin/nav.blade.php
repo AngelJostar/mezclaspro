@@ -33,6 +33,9 @@
                             <x-dropdown-link href="{{ route('admin.nutricionales.solicitudes.index') }}">Solicitudes</x-dropdown-link>
                             <x-dropdown-link href="{{ route('profile.show') }}">{{ __('Profile') }}</x-dropdown-link>
                         @endif
+                        @unless (Auth::user()->isInstitutionAccount())
+                            <x-dropdown-link href="{{ route('profile.farmasoma-links.index') }}">Vínculos con Farmasoma</x-dropdown-link>
+                        @endunless
                         <div class="border-t border-gray-200"></div>
                         <form method="POST" action="{{ route('logout') }}" x-data>
                             @csrf

@@ -17,7 +17,7 @@
         <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
                 <h1 class="text-xl font-bold text-gray-950">Nueva lista de precios</h1>
-                <p class="text-sm text-gray-500">Captura los productos y precios de las categorías que formarán la lista.</p>
+                <p class="text-sm text-gray-500">En Nutrición puedes capturar el precio por frasco o por mililitro.</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 md:justify-end">
@@ -252,6 +252,7 @@
     @push('js')
         <script>
             document.addEventListener('DOMContentLoaded', function() {
+                @include('admin.catalogo-listas.partials.price-input-script')
                 const categories = @json(array_keys($categories));
                 const categoryLabels = @json(collect($categories)->mapWithKeys(fn ($settings, $key) => [$key => $settings['label']]));
                 const backupListUrls = @json($backupListUrls);
@@ -334,16 +335,6 @@
                         input.disabled = !visible;
                         input.required = visible && input.hasAttribute('data-required-when-visible');
                     });
-                };
-
-                const calculateRow = (row) => {
-                    const bottle = Number(row.querySelector('.price-bottle-input')?.value || 0);
-                    const unitAmount = Number(row.dataset.unitAmount || 0);
-                    const result = row.querySelector('.price-derived-input');
-
-                    if (result) {
-                        result.value = unitAmount > 0 ? (bottle / unitAmount).toFixed(4) : '0.0000';
-                    }
                 };
 
                 const syncRowSelection = (row) => {
@@ -466,28 +457,18 @@
                 });
 
                 rows.forEach((row) => {
-                    const bottle = row.querySelector('.price-bottle-input');
                     const selection = row.querySelector('.price-editor-selection');
 
-                    bottle?.addEventListener('input', () => {
-                        calculateRow(row);
-
-                        if (Number(bottle.value || 0) > 0 && selection && !selection.checked) {
-                            selection.checked = true;
-                            syncRowSelection(row);
-                            syncCounts();
-                            syncSelectAll(row.dataset.category);
-                        }
-                    });
-                    selection?.addEventListener('change', () => {
+                    const syncSelection = () => {
                         syncRowSelection(row);
                         syncCounts();
                         syncSelectAll(row.dataset.category);
-                    });
+                    };
+                    bindPriceInputs(row, syncSelection);
+                    selection?.addEventListener('change', syncSelection);
                     row.querySelectorAll('.charge-method-input').forEach((input) => {
                         input.addEventListener('change', () => syncChargeBySelectAll(row.dataset.category));
                     });
-                    calculateRow(row);
                     syncRowSelection(row);
                 });
 

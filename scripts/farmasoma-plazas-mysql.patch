@@ -1,0 +1,658 @@
+diff --git a/app/Http/Controllers/PlazaCatalogController.php b/app/Http/Controllers/PlazaCatalogController.php
+new file mode 100644
+index 0000000..e6db484
+--- /dev/null
++++ b/app/Http/Controllers/PlazaCatalogController.php
+@@ -0,0 +1,49 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Support\PlazaCatalog;
++use Illuminate\Http\JsonResponse;
++use Illuminate\Http\Request;
++use JsonException;
++use stdClass;
++
++class PlazaCatalogController extends Controller
++{
++    public function show(Request $request, PlazaCatalog $catalog): JsonResponse
++    {
++        $this->authorizeCatalog($request);
++
++        return response()->json($catalog->read());
++    }
++
++    public function update(Request $request, PlazaCatalog $catalog): JsonResponse
++    {
++        $this->authorizeCatalog($request);
++        abort_unless($request->isJson(), 415, 'Se requiere un catálogo JSON.');
++
++        $raw = $request->getContent();
++        abort_if(strlen($raw) > PlazaCatalog::MAX_BYTES + 1024, 413, 'El catálogo excede el límite de 8 MiB.');
++        try {
++            $payload = json_decode($raw, depth: 48, flags: JSON_THROW_ON_ERROR);
++        } catch (JsonException) {
++            abort(422, 'El catálogo JSON no es válido.');
++        }
++
++        abort_unless($payload instanceof stdClass
++            && is_int($payload->revision ?? null) && $payload->revision >= 0
++            && ($payload->state ?? null) instanceof stdClass, 422, 'Faltan la revisión o el catálogo.');
++
++        $result = $catalog->save($payload->revision, $payload->state, (int) $request->user()->id);
++        if ($result === null) {
++            return response()->json(['message' => 'Otra sesión guardó una versión más reciente.'], 409);
++        }
++
++        return response()->json(['revision' => $result['revision']]);
++    }
++
++    private function authorizeCatalog(Request $request): void
++    {
++        abort_unless($request->user()?->role === 'superadmin' && $request->user()->active, 403);
++    }
++}
+diff --git a/app/Http/Controllers/SuperAdminPlazaController.php b/app/Http/Controllers/SuperAdminPlazaController.php
+index 155f361..a8d276c 100644
+--- a/app/Http/Controllers/SuperAdminPlazaController.php
++++ b/app/Http/Controllers/SuperAdminPlazaController.php
+@@ -80,6 +80,7 @@ class SuperAdminPlazaController extends Controller
+ 
+     private function authorizePermission(string $section): void
+     {
+-        abort_unless(Auth::user()?->canNavigateTo(PlazaNavigation::permissionForSection($section)), 403);
++        abort_unless(Auth::user()?->role === 'superadmin'
++            && Auth::user()->canNavigateTo(PlazaNavigation::permissionForSection($section)), 403);
+     }
+ }
+diff --git a/app/Support/PlazaCatalog.php b/app/Support/PlazaCatalog.php
+new file mode 100644
+index 0000000..284eb7f
+--- /dev/null
++++ b/app/Support/PlazaCatalog.php
+@@ -0,0 +1,128 @@
++<?php
++
++namespace App\Support;
++
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++use stdClass;
++
++class PlazaCatalog
++{
++    public const MAX_BYTES = 8 * 1024 * 1024;
++
++    private const COLLECTIONS = [
++        'properties', 'organizations', 'platformModules', 'users', 'tenantProfiles',
++        'units', 'localMarketingScreens', 'localMarketingPlaylists', 'localMarketingMaintenanceTickets',
++        'deletedPropertyIds',
++    ];
++
++    public function read(): array
++    {
++        return $this->payload(DB::table('plaza_catalogs')->where('id', 1)->firstOrFail());
++    }
++
++    public function save(int $revision, stdClass $state, int $actorId): ?array
++    {
++        $normalized = $this->validate($state);
++        $encoded = json_encode($normalized, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
++        $this->require(strlen($encoded) <= self::MAX_BYTES, 'El catálogo excede el límite de 8 MiB.');
++
++        return DB::transaction(function () use ($encoded, $revision, $actorId, $normalized): ?array {
++            $catalog = DB::table('plaza_catalogs')->where('id', 1)->lockForUpdate()->firstOrFail();
++            if ((int) $catalog->revision !== $revision) {
++                return null;
++            }
++
++            DB::table('plaza_catalogs')->where('id', 1)->update([
++                'revision' => $revision + 1,
++                'state' => $encoded,
++                'updated_by' => $actorId,
++                'updated_at' => now(),
++            ]);
++
++            return ['revision' => $revision + 1, 'state' => $normalized];
++        }, 3);
++    }
++
++    private function payload(object $catalog): array
++    {
++        return [
++            'revision' => (int) $catalog->revision,
++            'state' => json_decode($catalog->state, flags: JSON_THROW_ON_ERROR),
++        ];
++    }
++
++    private function validate(stdClass $state): stdClass
++    {
++        $this->require(
++            array_diff(array_keys(get_object_vars($state)), self::COLLECTIONS) === [],
++            'El catálogo contiene colecciones desconocidas.'
++        );
++
++        $ids = [];
++        foreach (self::COLLECTIONS as $collection) {
++            $state->{$collection} ??= [];
++            $records = $state->{$collection};
++            $this->require(is_array($records) && count($records) <= 10000, "La colección {$collection} no es válida.");
++            $ids[$collection] = [];
++            foreach ($records as $record) {
++                $validRecord = $collection === 'deletedPropertyIds'
++                    ? is_string($record)
++                    : $record instanceof stdClass && is_string($record->id ?? null);
++                $this->require($validRecord, "Hay un registro sin ID en {$collection}.");
++                $id = $collection === 'deletedPropertyIds' ? $record : $record->id;
++                $this->require(
++                    preg_match('/^[A-Za-z0-9_.:-]{1,160}$/D', $id) && !isset($ids[$collection][$id]),
++                    "Hay un ID inválido o repetido en {$collection}."
++                );
++                $ids[$collection][$id] = true;
++                if ($collection === 'users') {
++                    $this->require(!ctype_digit($id) && ($record->role ?? '') !== 'superadmin',
++                        'Las cuentas de acceso se gestionan en Usuarios de Farmasoma.');
++                }
++                $this->validateValue($record);
++            }
++        }
++
++        foreach (['units', 'localMarketingScreens', 'localMarketingPlaylists', 'localMarketingMaintenanceTickets'] as $collection) {
++            foreach ($state->{$collection} as $item) {
++                $this->require(is_string($item->propertyId ?? null) && isset($ids['properties'][$item->propertyId]),
++                    "Hay registros sin plaza válida en {$collection}.");
++            }
++        }
++
++        return $state;
++    }
++
++    private function validateValue(mixed $value): void
++    {
++        if (is_string($value)) {
++            $this->require(!preg_match('/[<>\x00]|^\s*(?:javascript|vbscript|file|blob)\s*:/i', $value),
++                'Un campo contiene contenido no admitido.');
++            if (preg_match('/^\s*data\s*:/i', $value)) {
++                $this->require((bool) preg_match(
++                    '~\Adata:(?:application/(?:pdf|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document|octet-stream)|image/(?:jpeg|png|webp|gif));base64,[A-Za-z0-9+/=]+\z~iD',
++                    $value
++                ), 'Un adjunto tiene un formato no admitido.');
++            }
++            return;
++        }
++
++        if (is_array($value) || $value instanceof stdClass) {
++            foreach ($value as $key => $child) {
++                $name = strtolower(preg_replace('/[^a-z0-9]/i', '', (string) $key));
++                $this->require(!in_array($name, ['proto', 'constructor', 'prototype', 'password', 'plainpassword',
++                    'passwordconfirmation', 'remembertoken', 'sessiontoken', 'accesstoken', 'secret'], true),
++                    'El catálogo contiene una credencial o un campo reservado.');
++                $this->validateValue($child);
++            }
++        }
++    }
++
++    private function require(bool $condition, string $message): void
++    {
++        if (!$condition) {
++            throw ValidationException::withMessages(['state' => $message]);
++        }
++    }
++}
+diff --git a/database/migrations/2026_12_13_000002_create_plaza_catalogs_table.php b/database/migrations/2026_12_13_000002_create_plaza_catalogs_table.php
+new file mode 100644
+index 0000000..fac0fad
+--- /dev/null
++++ b/database/migrations/2026_12_13_000002_create_plaza_catalogs_table.php
+@@ -0,0 +1,36 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('plaza_catalogs', function (Blueprint $table): void {
++            $table->id();
++            $table->unsignedBigInteger('revision')->default(0);
++            $table->json('state');
++            $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
++            $table->timestamps();
++        });
++
++        DB::table('plaza_catalogs')->insert([
++            'id' => 1,
++            'state' => '{}',
++            'created_at' => now(),
++            'updated_at' => now(),
++        ]);
++    }
++
++    public function down(): void
++    {
++        if (DB::table('plaza_catalogs')->where('revision', '>', 0)->exists()) {
++            throw new RuntimeException('Respalda los datos de Administración de Plazas antes de eliminar su tabla.');
++        }
++
++        Schema::dropIfExists('plaza_catalogs');
++    }
++};
+diff --git a/public/modules/rentas360-plazas/app.js b/public/modules/rentas360-plazas/app.js
+index 079b118..c47d029 100644
+--- a/public/modules/rentas360-plazas/app.js
++++ b/public/modules/rentas360-plazas/app.js
+@@ -335,12 +335,8 @@ const tabs = [
+   }
+ ];
+ 
+-const state = loadState();
+-
+-const configuredPanelUser = state.users.find((user) => user.id === PANEL_USER_ID);
+-if (configuredPanelUser && PANEL_CONFIG.displayName) {
+-  configuredPanelUser.name = PANEL_CONFIG.displayName;
+-}
++let state;
++const plazaCatalog = window.createPlazaCatalog(PANEL_CONFIG, STORAGE_KEY);
+ 
+ const view = {
+   loggedInUserId: null,
+@@ -419,29 +415,6 @@ const els = {
+   modalClose: document.querySelector("#modalClose")
+ };
+ 
+-function loadState() {
+-  try {
+-    const saved = localStorage.getItem(STORAGE_KEY);
+-    if (!saved) return normalizeState(structuredClone(seedState));
+-    const parsed = JSON.parse(saved);
+-    const seed = structuredClone(seedState);
+-    return normalizeState({
+-      ...seed,
+-      ...parsed,
+-      properties: mergeById(seed.properties, parsed.properties),
+-      organizations: mergeById(seed.organizations, parsed.organizations),
+-      platformModules: mergeById(seed.platformModules, parsed.platformModules),
+-      users: mergeById(seed.users, parsed.users),
+-      tenantProfiles: mergeById(seed.tenantProfiles, parsed.tenantProfiles),
+-      localMarketingScreens: mergeById(seed.localMarketingScreens, parsed.localMarketingScreens),
+-      localMarketingPlaylists: mergeById(seed.localMarketingPlaylists, parsed.localMarketingPlaylists),
+-      units: mergeById(seed.units, parsed.units)
+-    });
+-  } catch {
+-    return normalizeState(structuredClone(seedState));
+-  }
+-}
+-
+ function loadSelectedPropertyId() {
+   try {
+     return localStorage.getItem(SELECTED_PROPERTY_KEY) || "";
+@@ -462,19 +435,7 @@ function rememberSelectedProperty(propertyId) {
+ }
+ 
+ function saveState() {
+-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+-}
+-
+-function mergeById(seedItems, savedItems) {
+-  if (!Array.isArray(savedItems)) return seedItems;
+-
+-  const savedById = new Map(savedItems.map((item) => [item.id, item]));
+-  const merged = seedItems.map((seedItem) => ({
+-    ...seedItem,
+-    ...(savedById.get(seedItem.id) || {})
+-  }));
+-  const seedIds = new Set(seedItems.map((item) => item.id));
+-  return merged.concat(savedItems.filter((item) => !seedIds.has(item.id)));
++  plazaCatalog.save(state);
+ }
+ 
+ function normalizeState(nextState) {
+@@ -12491,7 +12452,7 @@ function propertyTeamEditorRowMarkup(property, access) {
+         <input data-access-field="username" value="${escapeAttribute(user?.username || "")}" placeholder="usuario" ${readonlyAttr}>
+       </td>
+       <td>
+-        <input data-access-field="password" type="text" value="${escapeAttribute(user?.password || defaultPassword({ role: access.role }))}" placeholder="Contrasena" ${readonlyAttr}>
++        <span>Acceso gestionado en Farmasoma</span>
+       </td>
+       <td>
+         <div class="property-team-actions">
+@@ -12543,12 +12504,11 @@ function savePropertyAccessUser(propertyId, role) {
+   const name = value("name");
+   const email = value("email").toLowerCase();
+   const username = value("username");
+-  const password = value("password");
+   const userId = row.dataset.userId;
+   const existingUser = getUser(userId);
+ 
+-  if (!name || !email || !username || !password) {
+-    toast("Completa nombre, correo, usuario y contrasena.");
++  if (!name || !email || !username) {
++    toast("Completa nombre, correo y usuario.");
+     return;
+   }
+ 
+@@ -12567,7 +12527,7 @@ function savePropertyAccessUser(propertyId, role) {
+     savedUser.name = name;
+     savedUser.email = email;
+     savedUser.username = username;
+-    savedUser.password = password;
++    delete savedUser.password;
+     savedUser.role = role;
+     savedUser.propertyIds = Array.from(new Set([...(savedUser.propertyIds || []), propertyId]));
+   } else {
+@@ -12578,7 +12538,6 @@ function savePropertyAccessUser(propertyId, role) {
+       name,
+       email,
+       username,
+-      password,
+       role,
+       propertyIds: [propertyId]
+     };
+@@ -14436,4 +14395,13 @@ function toast(message) {
+   window.setTimeout(() => node.remove(), 2600);
+ }
+ 
+-init();
++async function loadCatalogAndStart() {
++  try {
++    state = normalizeState({ ...structuredClone(seedState), ...await plazaCatalog.load() });
++    init();
++  } catch {
++    plazaCatalog.loadFailed();
++  }
++}
++
++void loadCatalogAndStart();
+diff --git a/public/modules/rentas360-plazas/catalog-store.js b/public/modules/rentas360-plazas/catalog-store.js
+new file mode 100644
+index 0000000..4f59a9c
+--- /dev/null
++++ b/public/modules/rentas360-plazas/catalog-store.js
+@@ -0,0 +1,208 @@
++/* Carga y escritura del catálogo compartido de Administración de Plazas. */
++(() => {
++  const collections = [
++    "properties", "organizations", "platformModules", "users", "tenantProfiles", "units",
++    "localMarketingScreens", "localMarketingPlaylists", "localMarketingMaintenanceTickets", "deletedPropertyIds"
++  ];
++
++  function catalogData(source) {
++    if (!source || typeof source !== "object" || Array.isArray(source)
++      || Object.keys(source).some((name) => !collections.includes(name))) {
++      throw new Error("El archivo contiene secciones que Administración de Plazas no reconoce.");
++    }
++    const copy = {};
++    for (const name of collections) {
++      if (!(name in source)) continue;
++      if (!Array.isArray(source[name])) throw new Error("El archivo no contiene un catálogo válido.");
++      if (name === "users") {
++        copy.users = source.users
++          .filter((profile) => !/^\d+$/.test(String(profile.id)) && profile.role !== "superadmin")
++          .map(({ password, plain_password, remember_token, ...profile }) => profile);
++      } else {
++        copy[name] = source[name];
++      }
++    }
++    return copy;
++  }
++
++  function hasRecords(source) {
++    return Object.values(source).some((rows) => Array.isArray(rows) && rows.length > 0);
++  }
++
++  window.createPlazaCatalog = function createPlazaCatalog(config, legacyKey) {
++    const banner = document.getElementById("plazaCatalogStatus");
++    const message = document.getElementById("plazaCatalogMessage");
++    const retry = document.getElementById("plazaCatalogRetry");
++    const useBrowser = document.getElementById("plazaCatalogUseBrowser");
++    const importLabel = document.getElementById("plazaCatalogImportLabel");
++    const input = document.getElementById("plazaCatalogFile");
++    const download = document.getElementById("plazaCatalogDownload");
++    let revision = null;
++    let pending = null;
++    let inFlight = false;
++    let blocked = false;
++    let conflicted = false;
++    let importing = false;
++    let legacy = null;
++
++    function show(text) {
++      banner.hidden = false;
++      message.textContent = text;
++    }
++
++    async function request(method, payload) {
++      const url = new URL(config.catalogUrl, window.location.origin);
++      if (url.origin !== window.location.origin) throw new Error("La dirección del catálogo no es válida.");
++      const response = await fetch(url, {
++        method,
++        credentials: "same-origin",
++        cache: "no-store",
++        headers: {
++          Accept: "application/json",
++          ...(payload ? { "Content-Type": "application/json", "X-CSRF-TOKEN": config.catalogCsrf } : {})
++        },
++        ...(payload ? { body: JSON.stringify(payload) } : {})
++      });
++      if (!response.ok) {
++        const error = new Error(
++          response.status === 409 ? "Otra sesión guardó cambios. Conserva tu copia y recarga el panel."
++            : response.status === 413 ? "El catálogo excede el tamaño que admite el servidor."
++              : response.status === 403 || response.status === 419 ? "Tu sesión perdió el acceso. Vuelve a entrar para continuar."
++                : "No se pudo guardar o consultar el catálogo en el servidor."
++        );
++        error.status = response.status;
++        if (response.status === 422) {
++          const info = await response.json().catch(() => ({}));
++          error.message = info.errors?.state?.[0] || info.message || "El catálogo no pasó la validación.";
++        }
++        throw error;
++      }
++      return response.json();
++    }
++
++    async function flush() {
++      if (inFlight || blocked || pending === null) return;
++      inFlight = true;
++      const next = pending;
++      pending = null;
++      retry.hidden = true;
++      show("Guardando en Farmasoma…");
++      try {
++        const saved = await request("PUT", { revision, state: JSON.parse(next) });
++        revision = saved.revision;
++        useBrowser.hidden = true;
++        importLabel.hidden = true;
++        download.hidden = legacy === null;
++        show("Cambios guardados en Farmasoma.");
++      } catch (error) {
++        pending ??= next;
++        blocked = true;
++        conflicted = [403, 409, 419].includes(error.status);
++        retry.hidden = conflicted;
++        download.hidden = false;
++        show((error.message || "No se guardaron los cambios.") + " Hay cambios pendientes.");
++      } finally {
++        inFlight = false;
++      }
++      if (!blocked && pending !== null) void flush();
++    }
++
++    async function importCatalog(source) {
++      if (revision !== 0 || inFlight || pending !== null || importing) {
++        show("La importación inicial requiere un catálogo vacío y sin cambios pendientes.");
++        return;
++      }
++      const copy = catalogData(source);
++      if (!hasRecords(copy)) throw new Error("No hay registros para importar.");
++      if (!window.confirm("¿Importar estos datos como catálogo inicial de Farmasoma?")) return;
++      importing = true;
++      useBrowser.disabled = true;
++      input.disabled = true;
++      show("Importando el catálogo inicial…");
++      try {
++        const saved = await request("PUT", { revision: 0, state: copy });
++        revision = saved.revision;
++        window.location.reload();
++      } catch (error) {
++        show(error.message || "No se pudo importar el catálogo.");
++      } finally {
++        importing = false;
++        useBrowser.disabled = false;
++        input.disabled = false;
++      }
++    }
++
++    useBrowser.addEventListener("click", () => {
++      if (legacy !== null) void importCatalog(legacy).catch((error) => show(error.message));
++    });
++    input.addEventListener("change", async () => {
++      try {
++        const file = input.files[0];
++        if (!file) return;
++        if (file.size > 8 * 1024 * 1024) throw new Error("El catálogo excede el límite de 8 MiB.");
++        await importCatalog(JSON.parse(await file.text()));
++      } catch (error) {
++        show(error.message || "No se pudo leer el archivo.");
++      } finally {
++        input.value = "";
++      }
++    });
++    retry.addEventListener("click", () => {
++      if (!conflicted) {
++        blocked = false;
++        void flush();
++      }
++    });
++    download.addEventListener("click", () => {
++      const raw = pending ?? (legacy === null ? null : JSON.stringify(legacy));
++      if (raw === null) return;
++      const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
++      const link = document.createElement("a");
++      link.href = url;
++      link.download = "farmasoma-plazas-respaldo.json";
++      link.click();
++      window.setTimeout(() => URL.revokeObjectURL(url), 3000);
++    });
++    window.addEventListener("beforeunload", (event) => {
++      if (pending === null && !inFlight && !importing) return;
++      event.preventDefault();
++      event.returnValue = "";
++    });
++
++    return {
++      async load() {
++        show("Cargando Administración de Plazas…");
++        const response = await request("GET");
++        if (!Number.isSafeInteger(response.revision) || !response.state || typeof response.state !== "object") {
++          throw new Error("El servidor no devolvió un catálogo válido.");
++        }
++        revision = response.revision;
++        try {
++          const raw = localStorage.getItem(legacyKey);
++          const source = raw === null ? null : catalogData(JSON.parse(raw));
++          if (source && hasRecords(source)) legacy = source;
++        } catch {
++          // Un respaldo ilegible del navegador no impide consultar el catálogo del servidor.
++        }
++        useBrowser.hidden = revision !== 0 || legacy === null;
++        importLabel.hidden = revision !== 0;
++        download.hidden = legacy === null;
++        show(revision === 0 ? "Catálogo vacío. Puedes importar los datos recuperados."
++          : "Catálogo cargado desde Farmasoma.");
++        return response.state;
++      },
++      save(state) {
++        if (revision === null || importing) return;
++        pending = JSON.stringify(catalogData(state));
++        if (blocked) {
++          download.hidden = false;
++          return;
++        }
++        void flush();
++      },
++      loadFailed() {
++        show("No se pudo cargar el catálogo de Farmasoma. Recarga la página para volver a intentarlo.");
++      }
++    };
++  };
++})();
+diff --git a/resources/views/superadmin/plazas/index.blade.php b/resources/views/superadmin/plazas/index.blade.php
+index 009b578..0b789e0 100644
+--- a/resources/views/superadmin/plazas/index.blade.php
++++ b/resources/views/superadmin/plazas/index.blade.php
+@@ -20,7 +20,7 @@
+ 
+             $panelUrl = route('superadmin.plazas.panel', $panelParameters);
+         @endphp
+-        <p class="muted">Los datos de este módulo se guardan en este navegador.</p>
++
+         <section class="plazas-module-host" aria-label="Panel de Administracion de Plazas">
+             <iframe
+                 class="plazas-module-frame"
+diff --git a/resources/views/superadmin/plazas/panel.blade.php b/resources/views/superadmin/plazas/panel.blade.php
+index fe74b61..8802646 100644
+--- a/resources/views/superadmin/plazas/panel.blade.php
++++ b/resources/views/superadmin/plazas/panel.blade.php
+@@ -246,6 +246,17 @@
+         <link rel="stylesheet" href="{{ asset('css/sas-nexo-theme.css') }}?v={{ filemtime(public_path('css/sas-nexo-theme.css')) }}">
+     </head>
+     <body>
++        <section id="plazaCatalogStatus" aria-label="Estado del catálogo" style="position: sticky; top: 0; z-index: 26; padding: 8px 20px; background: #f4f7fb" hidden>
++            <span id="plazaCatalogMessage" role="status"></span>
++            <button id="plazaCatalogRetry" type="button" hidden>Reintentar guardado</button>
++            <button id="plazaCatalogUseBrowser" type="button" hidden>Importar datos de este navegador</button>
++            <label id="plazaCatalogImportLabel" hidden>
++                Importar archivo JSON
++                <input id="plazaCatalogFile" type="file" accept="application/json,.json">
++            </label>
++            <button id="plazaCatalogDownload" type="button" hidden>Descargar copia local</button>
++        </section>
++
+         <section id="loginView" hidden aria-hidden="true">
+             <form id="loginForm">
+                 <select id="loginUserSelect" aria-label="Usuario"></select>
+@@ -265,7 +276,7 @@
+ 
+         <div id="appShell" class="app-shell" hidden>
+             <main class="workspace">
+-                <p class="muted browser-storage-notice">Los datos de este módulo se guardan en este navegador.</p>
++
+                 <div class="module-chrome">
+                     <header class="topbar">
+                         <div>
+@@ -304,6 +315,8 @@
+         <script nonce="{{ $cspNonce }}">
+             window.RENTAS360_PANEL = {
+                 slug: 'plazas-superadmin',
++                catalogUrl: @json(route('superadmin.plazas.catalog.show', [], false)),
++                catalogCsrf: @json(csrf_token()),
+                 authenticated: true,
+                 userId: @json((string) auth()->id()),
+                 roleId: 'superadmin',
+@@ -317,6 +330,7 @@
+                 email: @json(e(auth()->user()->email ?? ''))
+             };
+         </script>
++        <script nonce="{{ $cspNonce }}" src="{{ asset('modules/rentas360-plazas/catalog-store.js') }}?v={{ filemtime(public_path('modules/rentas360-plazas/catalog-store.js')) }}"></script>
+         <script nonce="{{ $cspNonce }}" src="{{ asset('modules/rentas360-plazas/app.js') }}?v={{ filemtime(public_path('modules/rentas360-plazas/app.js')) }}"></script>
+     <script src="{{ asset('js/operations-actions.js') }}" defer></script>
+ </body>
+diff --git a/routes/sas.php b/routes/sas.php
+index f56653c..828dfc4 100644
+--- a/routes/sas.php
++++ b/routes/sas.php
+@@ -159,6 +159,8 @@ Route::middleware(['auth', ActiveAccount::class, EnforceNavigationPermission::cl
+     Route::get('/administracion-plazas/alta-usuarios', [SuperAdminPlazaController::class, 'users'])->name('plazas.users');
+     Route::get('/administracion-plazas/catalogo-arrendatarios', [SuperAdminPlazaController::class, 'tenants'])->name('plazas.tenants');
+     Route::get('/administracion-plazas/panel', [SuperAdminPlazaController::class, 'panel'])->name('plazas.panel');
++    Route::get('/administracion-plazas/catalogo-compartido', [\App\Http\Controllers\PlazaCatalogController::class, 'show'])->name('plazas.catalog.show');
++    Route::put('/administracion-plazas/catalogo-compartido', [\App\Http\Controllers\PlazaCatalogController::class, 'update'])->name('plazas.catalog.update');
+     Route::get('/usuarios', [SuperAdminUserController::class, 'index'])->name('users.index');
+     Route::get('/centro-de-agentes', [AgentCenterController::class, 'index'])->name('agents.index');
+     Route::post('/centro-de-agentes', [AgentCenterController::class, 'store'])->name('agents.store');

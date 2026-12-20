@@ -1,0 +1,36 @@
+diff --git a/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+index b768a4d..5b294b7 100644
+--- a/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
++++ b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+@@ -179,10 +179,29 @@ class MezclasPurchaseOrderController extends Controller
+         }
+ 
+         $providers = $this->providersFor($buyer)->orderBy('business_name')
+-            ->get(['business_name', 'rfc'])
++            ->get(['business_name', 'rfc', 'contact_name', 'phone', 'address', 'bank', 'account_number', 'clabe', 'reference'])
+             ->groupBy(fn (Provider $provider) => Str::upper(trim((string) $provider->rfc)))
+             ->filter(fn ($matches, $rfc) => $rfc !== '' && $matches->count() === 1 && filled($matches->first()->business_name))
+-            ->map(fn ($matches, $rfc) => ['name' => trim($matches->first()->business_name), 'rfc' => (string) $rfc])
++            ->map(function ($matches, $rfc): array {
++                $provider = $matches->first();
++                $bankDetails = collect([
++                    'Banco' => $provider->bank,
++                    'Cuenta' => $provider->account_number,
++                    'CLABE' => $provider->clabe,
++                    'Referencia' => $provider->reference,
++                ])->filter(fn ($value) => filled($value))
++                    ->map(fn (string $value, string $label) => $label.': '.trim($value))
++                    ->implode("\n");
++
++                return [
++                    'name' => trim($provider->business_name),
++                    'rfc' => (string) $rfc,
++                    'contact_name' => $provider->contact_name,
++                    'phone' => $provider->phone,
++                    'address' => $provider->address,
++                    'bank_details' => $bankDetails !== '' ? $bankDetails : null,
++                ];
++            })
+             ->values();
+ 
+         return response()->json(['providers' => $providers, 'link_id' => $active->activation_id])

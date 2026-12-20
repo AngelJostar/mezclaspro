@@ -10,11 +10,13 @@ export function showMixtureConfirmationContext(popup, form) {
 
 window.showMixtureConfirmationContext = showMixtureConfirmationContext;
 
+const confirmedForms = new WeakSet();
+
 function initializeRequestProcessConfirmations() {
     document.querySelectorAll('[data-request-process-form]').forEach((form) => {
-        if (form.dataset.confirmationReady === '1') return;
+        if (confirmedForms.has(form)) return;
 
-        form.dataset.confirmationReady = '1';
+        confirmedForms.add(form);
         form.addEventListener('submit', (event) => {
             event.preventDefault();
 
@@ -51,6 +53,7 @@ function initializeRequestProcessConfirmations() {
 document.addEventListener('DOMContentLoaded', initializeRequestProcessConfirmations);
 document.addEventListener('livewire:navigated', initializeRequestProcessConfirmations);
 document.addEventListener('livewire:update', initializeRequestProcessConfirmations);
+document.addEventListener('preparation:rows-updated', initializeRequestProcessConfirmations);
 document.addEventListener('livewire:init', () => {
     if (window.Livewire?.hook) {
         window.Livewire.hook('morph.updated', initializeRequestProcessConfirmations);

@@ -53,7 +53,7 @@ export function initializeInventoryEntryForm(form) {
             loadPresentations(matches);
             const text = matches.length
                 ? 'Este código corresponde a varias presentaciones. Selecciona la correcta en Presentación.'
-                : 'No se encontró este código en el catálogo de este inventario. Verifícalo o borra el código para seleccionar el medicamento manualmente.';
+                : 'Este código de barras no está asociado a ningún producto del catálogo de este inventario. Regístralo en el catálogo para buscarlo por código.';
             if (!matches.length) barcode.setCustomValidity(text);
             showMessage(text, !matches.length);
         }
@@ -88,11 +88,19 @@ export function initializeInventoryEntryForm(form) {
     });
     bottles.addEventListener('input', updateAmounts);
     const initial = presentations.find(row => String(row.presentation_id) === form.dataset.selectedPresentation);
-    if (initial) {
+    if (barcode.value) {
+        lookupBarcode();
+        if (initial && Array.from(presentation.options).some(option => option.value === String(initial.presentation_id))
+            && codeOf(initial) === barcode.value.trim()) {
+            presentation.value = String(initial.presentation_id);
+            medicine.value = String(initial.catalog_id);
+            updateAmounts();
+        }
+    } else if (initial) {
         medicine.value = String(initial.catalog_id);
         loadPresentations(presentations.filter(row => row.catalog_id === initial.catalog_id), initial.presentation_id);
-        if (!barcode.value) barcode.value = codeOf(initial);
-    } else if (barcode.value) lookupBarcode();
+        barcode.value = codeOf(initial);
+    }
 }
 
 function initializeEntryForms() {

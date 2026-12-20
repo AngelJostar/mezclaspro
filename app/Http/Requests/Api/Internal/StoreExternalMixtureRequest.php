@@ -32,7 +32,7 @@ class StoreExternalMixtureRequest extends FormRequest
             'items.*.product_code' => ['required', 'string', 'max:100'],
             'items.*.presentation_code' => ['required', 'string', 'max:100'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0'],
-            'items.*.unit' => ['required', Rule::in(['ml', 'mg', 'unit'])],
+            'items.*.unit' => ['required', ...($this->input('catalog_type') === 'npt' ? ['string', 'max:32'] : [Rule::in(['mg', 'unit'])])],
         ];
     }
 

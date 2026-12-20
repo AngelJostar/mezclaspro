@@ -60,6 +60,26 @@ class CatalogAvailabilityTest extends TestCase
         }
     }
 
+    public function test_unified_nutrition_list_keeps_the_captured_ml_price(): void
+    {
+        DB::table('nutrition_medicine_presentations')->where('id', 1)->update(['presentacion_ml' => 0.25]);
+        $list = $this->invoke('createUnifiedNutritionList', collect([[
+            'presentation_id' => 1,
+            'price_bottle' => 0.0003,
+            'price_unit' => 0.0011,
+            'charge_by' => 'ml',
+        ]]), Request::create('/test', 'POST', ['name' => 'Precio capturado por mL']), []);
+
+        $this->assertEqualsWithDelta(0.0011, (float) $list->items()->sole()->precio_ml, 0.000001);
+
+        $legacyList = $this->invoke('createUnifiedNutritionList', collect([[
+            'presentation_id' => 1,
+            'price_bottle' => 1.5,
+        ]]), Request::create('/test', 'POST', ['name' => 'Precio capturado por frasco']), []);
+
+        $this->assertEqualsWithDelta(6, (float) $legacyList->items()->sole()->precio_ml, 0.000001);
+    }
+
     public function test_status_endpoint_checks_role_category_and_boolean_input(): void
     {
         $route = Route::getRoutes()->getByName('admin.catalogo-listas.products.status');

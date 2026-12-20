@@ -2,6 +2,8 @@
 
 namespace App\Livewire;
 
+use App\Services\Integrations\PurchaseOrders\FarmasomaBuyerLinkRequests;
+use App\Services\Integrations\PurchaseOrders\PurchaseOrderSyncService;
 use Livewire\Component;
 
 class Notifications extends Component
@@ -20,6 +22,19 @@ class Notifications extends Component
     public function getUnreadCountProperty(): int
     {
         return auth()->user()->unreadNotifications()->count();
+    }
+
+    public function getPendingFarmasomaLinksProperty(): array
+    {
+        $user = auth()->user();
+        if (! app(PurchaseOrderSyncService::class)->isEligible($user)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            app(FarmasomaBuyerLinkRequests::class)->inbox($user) ?? [],
+            fn ($request) => ($request['status'] ?? null) === 'pending',
+        ));
     }
 
     public function readNotification($id){

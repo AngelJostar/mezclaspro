@@ -1,0 +1,227 @@
+diff --git a/.env.example b/.env.example
+index c261c24..1aa6b08 100644
+--- a/.env.example
++++ b/.env.example
+@@ -88,6 +88,4 @@ CAMERA_RECORDER_HLS_URL=http://127.0.0.1:8888
+ CAMERA_RECORDER_READY_ATTEMPTS=20
+ 
+ MEZCLAS_PURCHASE_ORDERS_TOKEN=
+-MEZCLAS_PURCHASE_ORDERS_USERNAME=
+-MEZCLAS_PURCHASE_ORDERS_BUYER_EMAIL=
+ MEZCLAS_PURCHASE_ORDERS_WAREHOUSES='{}'
+diff --git a/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php b/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php
+new file mode 100644
+index 0000000..ff76096
+--- /dev/null
++++ b/app/Console/Commands/LinkMezclasPurchaseOrderBuyer.php
+@@ -0,0 +1,56 @@
++<?php
++
++namespace App\Console\Commands;
++
++use App\Models\User;
++use Illuminate\Console\Command;
++use Illuminate\Database\UniqueConstraintViolationException;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++
++class LinkMezclasPurchaseOrderBuyer extends Command
++{
++    protected $signature = 'mezclas:link-buyer {mezclasUserId} {farmasomaEmail}';
++
++    protected $description = 'Vincula una cuenta de MezclasPro con su cuenta de compras en Farmasoma.';
++
++    public function handle(): int
++    {
++        $mezclasUserId = (string) $this->argument('mezclasUserId');
++        if (! preg_match('/\A[1-9]\d{0,18}\z/', $mezclasUserId)) {
++            $this->error('Indica el ID numérico de la cuenta en MezclasPro.');
++
++            return self::FAILURE;
++        }
++
++        $email = Str::lower(trim((string) $this->argument('farmasomaEmail')));
++        $buyer = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
++
++        if (! $buyer?->canAccessBuyerSubrole('purchases') || ! $buyer->canNavigateTo('procurement.orders.create')) {
++            $this->error('La cuenta en Farmasoma debe estar activa y contar con el permiso Nueva OC.');
++
++            return self::FAILURE;
++        }
++
++        try {
++            DB::table('mezclas_purchase_order_buyers')->insert([
++                'mezclas_user_id' => $mezclasUserId,
++                'buyer_id' => $buyer->getKey(),
++                'created_at' => now(),
++            ]);
++        } catch (UniqueConstraintViolationException) {
++            $existingBuyerId = DB::table('mezclas_purchase_order_buyers')
++                ->where('mezclas_user_id', $mezclasUserId)->value('buyer_id');
++
++            if ((string) $existingBuyerId !== (string) $buyer->getKey()) {
++                $this->error('Una de las cuentas ya tiene otro vínculo.');
++
++                return self::FAILURE;
++            }
++        }
++
++        $this->info("Cuenta de MezclasPro {$mezclasUserId} vinculada con la cuenta {$buyer->getKey()} de Farmasoma.");
++
++        return self::SUCCESS;
++    }
++}
+diff --git a/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+index f9a4574..134dafd 100644
+--- a/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
++++ b/app/Http/Controllers/Integrations/MezclasPurchaseOrderController.php
+@@ -22,10 +22,8 @@ class MezclasPurchaseOrderController extends Controller
+     public function __invoke(Request $request): JsonResponse
+     {
+         $token = (string) config('mezclas_purchase_orders.token');
+-        $username = Str::lower(trim((string) config('mezclas_purchase_orders.username')));
+-        $buyerEmail = Str::lower(trim((string) config('mezclas_purchase_orders.buyer_email')));
+ 
+-        if ($token === '' || $username === '' || $buyerEmail === '') {
++        if ($token === '') {
+             return response()->json(['message' => 'La recepción de órdenes de MezclasPro está desactivada.'], 503);
+         }
+ 
+@@ -41,6 +39,7 @@ class MezclasPurchaseOrderController extends Controller
+         $data = $request->validate([
+             'external_id' => ['required', 'string', 'regex:/\A[1-9]\d{0,18}\z/'],
+             'external_folio' => ['required', 'string', 'max:100'],
++            'creator_id' => ['required', 'string', 'regex:/\A[1-9]\d{0,18}\z/'],
+             'creator_username' => ['required', 'string', 'max:255'],
+             'company_rfc' => ['required', 'string', 'max:20'],
+             'provider_rfc' => ['required', 'string', 'max:20'],
+@@ -69,32 +68,34 @@ class MezclasPurchaseOrderController extends Controller
+             'items.*.article.max' => 'La descripción de la partida supera los 255 caracteres admitidos por Farmasoma.',
+         ]);
+ 
+-        if (Str::lower($data['creator_username']) !== $username) {
+-            return response()->json(['message' => 'La cuenta de MezclasPro no está habilitada para enviar órdenes.'], 403);
++        $buyerId = DB::table('mezclas_purchase_order_buyers')
++            ->where('mezclas_user_id', $data['creator_id'])
++            ->value('buyer_id');
++        if ($buyerId === null) {
++            return response()->json(['message' => 'Vincula la cuenta de MezclasPro con una cuenta de compras en Farmasoma.'], 403);
+         }
+ 
+-        $buyer = User::query()->whereRaw('LOWER(email) = ?', [$buyerEmail])->first();
++        $buyer = User::query()->find($buyerId);
+         if (! $buyer?->canAccessBuyerSubrole('purchases') || ! $buyer->canNavigateTo('procurement.orders.create')) {
+             return response()->json(['message' => 'La cuenta vinculada en Farmasoma requiere acceso para crear órdenes de compra.'], 403);
+         }
+ 
+         $data['company_rfc'] = Str::upper($data['company_rfc']);
+         $data['provider_rfc'] = Str::upper($data['provider_rfc']);
+-        $data['creator_username'] = $username;
++        $data['creator_username'] = Str::lower($data['creator_username']);
+         $data['is_credit'] = $request->boolean('is_credit');
+         $data['credit_days'] = $data['is_credit'] ? (int) $data['credit_days'] : null;
+         $data += ['reference' => null, 'payment_concept' => null, 'observations' => null];
+         $data['items'] = $this->validateTotals($data);
+ 
+         $folio = 'OC-MP-'.$data['external_id'];
+-        ksort($data);
+-        $fingerprint = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
++        $fingerprint = $this->fingerprint(Arr::except($data, ['creator_username']));
+ 
+         try {
+             return DB::transaction(function () use ($data, $buyer, $folio, $fingerprint) {
+                 $existing = PurchaseOrder::query()->where('folio', $folio)->first();
+                 if ($existing) {
+-                    return $this->replay($existing, $buyer, $fingerprint);
++                    return $this->replay($existing, $buyer, $data, $fingerprint);
+                 }
+ 
+                 $allOrders = $buyer->canManageAllRecordsIn('procurement');
+@@ -135,7 +136,7 @@ class MezclasPurchaseOrderController extends Controller
+                     'receipt_status' => 'pending',
+                 ]);
+                 $order->mezclas_purchase_order = [
+-                    ...Arr::only($data, ['external_id', 'external_folio', 'subtotal', 'discount', 'tax_rate', 'tax_amount']),
++                    ...Arr::only($data, ['external_id', 'external_folio', 'creator_id', 'creator_username', 'subtotal', 'discount', 'tax_rate', 'tax_amount']),
+                     'fingerprint' => $fingerprint,
+                 ];
+                 $order->save();
+@@ -144,7 +145,7 @@ class MezclasPurchaseOrderController extends Controller
+                     'user_id' => $buyer->id,
+                     'action' => 'sent',
+                     'description' => 'Orden recibida de MezclasPro y enviada a Finanzas para revisión.',
+-                    'metadata' => Arr::only($data, ['external_id', 'external_folio']),
++                    'metadata' => Arr::only($data, ['external_id', 'external_folio', 'creator_id', 'creator_username']),
+                 ]);
+ 
+                 return $this->accepted($order, 201);
+@@ -156,7 +157,7 @@ class MezclasPurchaseOrderController extends Controller
+                 throw $exception;
+             }
+ 
+-            return $this->replay($existing, $buyer, $fingerprint);
++            return $this->replay($existing, $buyer, $data, $fingerprint);
+         }
+     }
+ 
+@@ -214,8 +215,19 @@ class MezclasPurchaseOrderController extends Controller
+         return $items;
+     }
+ 
+-    private function replay(PurchaseOrder $order, User $buyer, string $fingerprint): JsonResponse
++    private function fingerprint(array $data): string
++    {
++        ksort($data);
++
++        return hash('sha256', json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
++    }
++
++    private function replay(PurchaseOrder $order, User $buyer, array $data, string $fingerprint): JsonResponse
+     {
++        if (! isset($order->mezclas_purchase_order['creator_id'])) {
++            $fingerprint = $this->fingerprint(Arr::except($data, ['creator_id']));
++        }
++
+         if ((int) $order->buyer_id !== (int) $buyer->id
+             || ($order->mezclas_purchase_order['fingerprint'] ?? null) !== $fingerprint) {
+             return response()->json(['message' => 'El folio externo ya está registrado con datos distintos.'], 409);
+diff --git a/config/mezclas_purchase_orders.php b/config/mezclas_purchase_orders.php
+index 738c98d..4612152 100644
+--- a/config/mezclas_purchase_orders.php
++++ b/config/mezclas_purchase_orders.php
+@@ -2,7 +2,5 @@
+ 
+ return [
+     'token' => env('MEZCLAS_PURCHASE_ORDERS_TOKEN'),
+-    'username' => env('MEZCLAS_PURCHASE_ORDERS_USERNAME'),
+-    'buyer_email' => env('MEZCLAS_PURCHASE_ORDERS_BUYER_EMAIL'),
+     'warehouses' => json_decode((string) env('MEZCLAS_PURCHASE_ORDERS_WAREHOUSES', '{}'), true) ?: [],
+ ];
+diff --git a/database/migrations/2026_12_14_000002_create_mezclas_purchase_order_buyers_table.php b/database/migrations/2026_12_14_000002_create_mezclas_purchase_order_buyers_table.php
+new file mode 100644
+index 0000000..6dc7621
+--- /dev/null
++++ b/database/migrations/2026_12_14_000002_create_mezclas_purchase_order_buyers_table.php
+@@ -0,0 +1,22 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('mezclas_purchase_order_buyers', function (Blueprint $table) {
++            $table->unsignedBigInteger('mezclas_user_id')->primary();
++            $table->foreignId('buyer_id')->unique()->constrained('users')->cascadeOnDelete();
++            $table->timestamp('created_at');
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('mezclas_purchase_order_buyers');
++    }
++};

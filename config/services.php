@@ -48,6 +48,8 @@ return [
     'purchase_orders' => [
         'api_url' => env('PURCHASE_ORDERS_API_URL'),
         'token' => env('PURCHASE_ORDERS_API_TOKEN'),
+        'supplier_buyer_id' => (int) env('PURCHASE_ORDERS_SUPPLIER_BUYER_ID', 0),
+        'link_private_key' => env('PURCHASE_ORDERS_LINK_PRIVATE_KEY', storage_path('app/private/farmasoma-link-signing.pem')),
         'timeout' => (int) env('PURCHASE_ORDERS_API_TIMEOUT', 10),
         'connect_timeout' => (int) env('PURCHASE_ORDERS_API_CONNECT_TIMEOUT', 3),
     ],

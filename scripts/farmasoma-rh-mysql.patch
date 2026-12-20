@@ -1,0 +1,721 @@
+diff --git a/app/Http/Controllers/HumanResourcesController.php b/app/Http/Controllers/HumanResourcesController.php
+index ed4e169..086cb70 100644
+--- a/app/Http/Controllers/HumanResourcesController.php
++++ b/app/Http/Controllers/HumanResourcesController.php
+@@ -48,6 +48,7 @@ class HumanResourcesController extends Controller
+ 
+     private function resolveSection(?string $section): array
+     {
++        abort_unless(auth()->user()?->role === 'superadmin', 403);
+         $section = $section ?: 'inicio';
+         abort_unless(array_key_exists($section, self::SECTIONS), 404);
+ 
+diff --git a/app/Http/Controllers/HumanResourcesStateController.php b/app/Http/Controllers/HumanResourcesStateController.php
+new file mode 100644
+index 0000000..e163f06
+--- /dev/null
++++ b/app/Http/Controllers/HumanResourcesStateController.php
+@@ -0,0 +1,53 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Support\HumanResourcesState;
++use Illuminate\Http\JsonResponse;
++use Illuminate\Http\Request;
++use JsonException;
++use stdClass;
++
++class HumanResourcesStateController extends Controller
++{
++    public function show(Request $request, HumanResourcesState $state, string $section): JsonResponse
++    {
++        $this->authorizeState($request);
++
++        return response()->json($state->read($section))->header('Cache-Control', 'private, no-store');
++    }
++
++    public function personnel(Request $request, HumanResourcesState $state): JsonResponse
++    {
++        $this->authorizeState($request);
++
++        return response()->json($state->personnel())->header('Cache-Control', 'private, no-store');
++    }
++
++    public function update(Request $request, HumanResourcesState $state, string $section): JsonResponse
++    {
++        $this->authorizeState($request);
++        abort_unless($request->isJson(), 415);
++        $raw = $request->getContent();
++        abort_if(strlen($raw) > HumanResourcesState::MAX_BYTES + 1024, 413, 'Los datos exceden el límite de 8 MiB.');
++        try {
++            $payload = json_decode($raw, depth: 48, flags: JSON_THROW_ON_ERROR);
++        } catch (JsonException) {
++            abort(422, 'El archivo JSON no es válido.');
++        }
++        abort_unless($payload instanceof stdClass && is_int($payload->revision ?? null)
++            && $payload->revision >= 0 && ($payload->data ?? null) instanceof stdClass, 422, 'Faltan la revisión o los datos.');
++
++        $revision = $state->save($section, $payload->revision, $payload->data, (int) $request->user()->id);
++        if ($revision === null) {
++            return response()->json(['message' => 'Otra sesión guardó una versión más reciente.'], 409);
++        }
++
++        return response()->json(['revision' => $revision])->header('Cache-Control', 'private, no-store');
++    }
++
++    private function authorizeState(Request $request): void
++    {
++        abort_unless($request->user()?->active && $request->user()->role === 'superadmin', 403);
++    }
++}
+diff --git a/app/Support/HumanResourcesState.php b/app/Support/HumanResourcesState.php
+new file mode 100644
+index 0000000..21b82d0
+--- /dev/null
++++ b/app/Support/HumanResourcesState.php
+@@ -0,0 +1,172 @@
++<?php
++
++namespace App\Support;
++
++use Illuminate\Support\Facades\Crypt;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++use stdClass;
++
++final class HumanResourcesState
++{
++    public const MAX_BYTES = 8 * 1024 * 1024;
++
++    private const STAFF_LISTS = [
++        'employees', 'departments', 'branches', 'companies', 'positions', 'banks', 'contractTypes',
++        'incidenceTypes', 'contracts', 'payrollPeriods', 'incidences', 'perceptions', 'deductions',
++        'receipts', 'alerts', 'rejectedPayments', 'audit', 'vacations', 'managers', 'overtimeRequests',
++        'candidates', 'templates', 'approvalFlow', 'payrollValidations', 'tasks', 'contractDrafts',
++        'contractCandidateEmployees', 'hiredCandidates', 'payrollHistory', 'payrollPendingTables',
++        'deletedTemplateNames',
++    ];
++
++    public function read(string $section): array
++    {
++        $row = DB::table('human_resources_states')->where('section', $section)->firstOrFail();
++
++        return ['revision' => (int) $row->revision, 'data' => $this->decode($row)];
++    }
++
++    public function personnel(): array
++    {
++        $employees = $this->read('staff')['data']->employees ?? [];
++
++        return ['employees' => array_map(static function (stdClass $employee): array {
++            return array_intersect_key(get_object_vars($employee), array_flip([
++                'id', 'number', 'fullName', 'company', 'branch', 'department', 'position', 'status',
++            ]));
++        }, $employees)];
++    }
++
++    public function save(string $section, int $revision, stdClass $data, int $actor): ?int
++    {
++        $this->validateShape($section, $data);
++        $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
++        $this->check(strlen($json) <= self::MAX_BYTES, 'Los datos exceden el límite de 8 MiB.');
++
++        return DB::transaction(function () use ($section, $revision, $data, $json, $actor): ?int {
++            $rows = DB::table('human_resources_states')->orderBy('section')->lockForUpdate()->get()->keyBy('section');
++            abort_unless(isset($rows['staff'], $rows['training']), 503);
++            if ((int) $rows[$section]->revision !== $revision) {
++                return null;
++            }
++
++            $staff = $section === 'staff' ? $data : $this->decode($rows['staff']);
++            $training = $section === 'training' ? $data : $this->decode($rows['training']);
++            $this->validateLinks($staff, $training);
++
++            DB::table('human_resources_states')->where('section', $section)->update([
++                'revision' => $revision + 1,
++                'payload' => Crypt::encryptString($json),
++                'updated_by' => $actor,
++                'updated_at' => now(),
++            ]);
++
++            return $revision + 1;
++        }, 3);
++    }
++
++    private function decode(object $row): stdClass
++    {
++        return json_decode(Crypt::decryptString($row->payload), flags: JSON_THROW_ON_ERROR);
++    }
++
++    private function validateShape(string $section, stdClass $data): void
++    {
++        $lists = $section === 'staff' ? self::STAFF_LISTS : ['programs', 'assignments'];
++        $objects = $section === 'staff' ? ['settings', 'paymentBatch'] : [];
++        $this->check(array_diff(array_keys(get_object_vars($data)), [...$lists, ...$objects]) === [],
++            'Hay secciones del módulo que no se reconocen.');
++        $required = $section === 'staff' ? ['employees', 'contracts', 'payrollPeriods'] : $lists;
++        foreach ($required as $name) {
++            $this->check(isset($data->{$name}), "Falta la sección {$name}.");
++        }
++        foreach ($data as $name => $value) {
++            $valid = in_array($name, $objects, true) ? ($value === null || $value instanceof stdClass)
++                : (is_array($value) && count($value) <= 10000);
++            $this->check($valid, "El formato de {$name} no es válido.");
++        }
++        $this->validateValue($data);
++    }
++
++    private function validateLinks(stdClass $staff, stdClass $training): void
++    {
++        $employees = $this->index($staff->employees ?? [], 'empleado');
++        $candidates = $this->index($staff->contractCandidateEmployees ?? [], 'candidato de contrato');
++        $programs = $this->index($training->programs ?? [], 'programa');
++        $this->index($staff->contracts ?? [], 'contrato');
++        $this->index($staff->payrollPeriods ?? [], 'periodo de nómina');
++        $this->index($training->assignments ?? [], 'asignación');
++
++        $numbers = [];
++        foreach ($staff->employees ?? [] as $employee) {
++            $number = $employee->number ?? '';
++            $this->check(is_string($number) && preg_match('/^EMP-\d{1,12}$/D', $number) && !isset($numbers[$number]),
++                'Hay un número de empleado inválido o repetido.');
++            $numbers[$number] = true;
++        }
++
++        foreach ($staff->contracts ?? [] as $contract) {
++            $id = $this->recordId($contract->employeeId ?? null);
++            $this->check(isset($employees[$id]) || isset($candidates[$id]), 'Hay un contrato sin persona válida.');
++        }
++        foreach (['incidences', 'receipts', 'vacations', 'overtimeRequests'] as $name) {
++            foreach ($staff->{$name} ?? [] as $row) {
++                $this->check($row instanceof stdClass && isset($employees[$this->recordId($row->employeeId ?? null)]),
++                    "Hay un registro sin empleado válido en {$name}.");
++            }
++        }
++        foreach ($training->assignments ?? [] as $assignment) {
++            $this->check(isset($employees[$this->recordId($assignment->employeeId ?? null)])
++                && isset($programs[$this->recordId($assignment->programId ?? null)]),
++                'Hay una asignación de capacitación sin empleado o programa válido.');
++        }
++    }
++
++    private function recordId(mixed $id): string
++    {
++        return is_string($id) || is_int($id) ? (string) $id : '';
++    }
++
++    private function index(array $items, string $label): array
++    {
++        $ids = [];
++        foreach ($items as $item) {
++            $id = $item instanceof stdClass ? $this->recordId($item->id ?? null) : '';
++            $this->check((bool) preg_match('/^[a-zA-Z0-9_.:-]{1,120}$/D', $id) && !isset($ids[$id]),
++                "Hay un ID de {$label} inválido o repetido.");
++            $ids[$id] = true;
++        }
++
++        return $ids;
++    }
++
++    private function validateValue(mixed $value): void
++    {
++        if (is_string($value)) {
++            $this->check(!preg_match('/[<>\x00]|^\s*(?:javascript|vbscript|file|blob)\s*:/i', $value),
++                'Un campo contiene contenido no admitido.');
++            if (preg_match('/^\s*data\s*:/i', $value)) {
++                $this->check((bool) preg_match(
++                    '~\Adata:(?:image/(?:jpeg|png|webp)|application/(?:pdf|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document|octet-stream));base64,[A-Za-z0-9+/=]+\z~iD',
++                    $value
++                ), 'Un documento o foto tiene formato no admitido.');
++            }
++        } elseif (is_array($value) || $value instanceof stdClass) {
++            foreach ($value as $key => $child) {
++                $normalized = strtolower(preg_replace('/[^a-z0-9]/i', '', (string) $key));
++                $this->check(!in_array($normalized, ['proto', 'constructor', 'prototype', 'password', 'plainpassword',
++                    'secret', 'privatekey', 'accesstoken', 'remembertoken', 'sessiontoken', 'biometricmedia', 'fingerprinttemplate'], true),
++                    'El catálogo incluye un campo reservado, credenciales o archivos biométricos.');
++                $this->validateValue($child);
++            }
++        }
++    }
++
++    private function check(bool $valid, string $message): void
++    {
++        if (!$valid) {
++            throw ValidationException::withMessages(['data' => $message]);
++        }
++    }
++}
+diff --git a/database/migrations/2026_12_13_000003_create_human_resources_states_table.php b/database/migrations/2026_12_13_000003_create_human_resources_states_table.php
+new file mode 100644
+index 0000000..e95cd0f
+--- /dev/null
++++ b/database/migrations/2026_12_13_000003_create_human_resources_states_table.php
+@@ -0,0 +1,39 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Crypt;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('human_resources_states', function (Blueprint $table): void {
++            $table->string('section', 24)->primary();
++            $table->unsignedBigInteger('revision')->default(0);
++            $table->longText('payload');
++            $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
++            $table->timestamps();
++        });
++
++        foreach (['staff', 'training'] as $section) {
++            DB::table('human_resources_states')->insert([
++                'section' => $section,
++                'payload' => Crypt::encryptString('{}'),
++                'created_at' => now(),
++                'updated_at' => now(),
++            ]);
++        }
++    }
++
++    public function down(): void
++    {
++        if (DB::table('human_resources_states')->where('revision', '>', 0)->exists()) {
++            throw new RuntimeException('Respalda Recursos Humanos antes de eliminar su tabla.');
++        }
++
++        Schema::dropIfExists('human_resources_states');
++    }
++};
+diff --git a/public/hr-suite/assets/js/app.js b/public/hr-suite/assets/js/app.js
+index 9bdc9d8..4efb676 100644
+--- a/public/hr-suite/assets/js/app.js
++++ b/public/hr-suite/assets/js/app.js
+@@ -1,4 +1,5 @@
+ import { createInitialData, menuItems, roles, routeTitles, screenGroups } from "./data.js";
++import { createHrStore } from "./hr-store.js";
+ 
+ import { employeeCredentialData, employeeQrImage, initializeEmployeeCredential, validateEmployeePhoto } from "./employee-credential.js";
+ 
+@@ -109,7 +110,8 @@ const portalTabs = ["Inicio", "Mis datos", "Mis contratos", "Mis recibos", "Mis
+ const tableState = {};
+ const biometricMediaByEmployee = new Map();
+ let biometricPreviewUrls = [];
+-let state = loadState();
++const hrStore = createHrStore(STORAGE_KEY, (value) => value?.data ?? value);
++let state = await loadState();
+ 
+ if (isEmbedded) {
+   const requestedRoute = String(suiteConfig.route || "dashboard");
+@@ -118,34 +120,11 @@ if (isEmbedded) {
+   state.ui.sidebarCollapsed = true;
+ }
+ 
+-function loadState() {
+-  const fallback = {
+-    data: createInitialData(),
+-    ui: defaultUi()
+-  };
+-  fallback.data.companies = Array.isArray(suiteConfig.registeredCompanies) ? suiteConfig.registeredCompanies.filter((company) => typeof company === "string" && company.trim()) : [];
+-  fallback.ui.company = fallback.data.companies[0] || "";
+-  fallback.ui.contractDraft.company = fallback.ui.company;
+-  normalizeTemplates(fallback.data);
+-  normalizeContractDrafts(fallback.data);
+-  normalizeContractCandidateEmployees(fallback.data);
+-  normalizeNewHireContracts(fallback.data);
+-  normalizeConvertedCandidates(fallback.data);
+-  normalizeInterviewRoundCatalog(fallback.data);
+-  normalizeCandidateInterviewRounds(fallback.data);
+-  normalizeContractApprovals(fallback.data.contracts);
+-  normalizeDepartmentCatalog(fallback.data);
+-  normalizePayrollHistory(fallback.data);
+-  fallback.data.employees.forEach(initializeEmployeeCredential);
++async function loadState() {
+   try {
+-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+-    if (!saved?.data) return fallback;
+-    const ui = { ...defaultUi(), ...saved.ui, modal: null };
+-    if (ui.route === "employee-portal") ui.route = "dashboard";
+-    ui.contractStep = Math.min(Number(ui.contractStep) || 1, contractSteps.length);
+-    ui.contractPersonType = ui.contractPersonType === "employee" ? "employee" : "candidate";
+-    normalizeContractDraft(ui.contractDraft);
+-    const data = { ...fallback.data, ...saved.data, settings: { ...fallback.data.settings, ...(saved.data.settings || {}) } };
++    const stored = await hrStore.load();
++    const initial = createInitialData();
++    const data = { ...initial, ...stored, settings: { ...initial.settings, ...(stored.settings || {}) } };
+     normalizeContractDrafts(data);
+     normalizeContractCandidateEmployees(data);
+     normalizeNewHireContracts(data);
+@@ -157,12 +136,11 @@ function loadState() {
+     normalizeTemplates(data);
+     normalizePayrollHistory(data);
+     data.employees.forEach(initializeEmployeeCredential);
+-    return {
+-      data,
+-      ui
+-    };
+-  } catch {
+-    return fallback;
++    hrStore.baseline(data);
++    return { data, ui: defaultUi() };
++  } catch (error) {
++    hrStore.loadFailed(error);
++    throw error;
+   }
+ }
+ 
+@@ -584,8 +562,7 @@ function defaultUi() {
+ }
+ 
+ function saveState() {
+-  const cleanUi = { ...state.ui, modal: null, vacationStatusOpen: null };
+-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ data: state.data, ui: cleanUi }));
++  hrStore.save(state.data);
+ }
+ 
+ function updateContractDraftField(draftField) {
+diff --git a/public/hr-suite/assets/js/hr-store.js b/public/hr-suite/assets/js/hr-store.js
+new file mode 100644
+index 0000000..84b4826
+--- /dev/null
++++ b/public/hr-suite/assets/js/hr-store.js
+@@ -0,0 +1,181 @@
++const config = globalThis.HR_SUITE_CONFIG || {};
++const node = (suffix) => document.getElementById("hrPersistence" + suffix);
++const maxBytes = 8 * 1024 * 1024;
++
++async function request(path, token, payload) {
++  const url = new URL(path, window.location.origin);
++  if (url.origin !== window.location.origin) throw new Error("Dirección de Recursos Humanos no válida.");
++  const response = await fetch(url, {
++    method: payload ? "PUT" : "GET",
++    credentials: "same-origin",
++    cache: "no-store",
++    headers: {
++      Accept: "application/json",
++      ...(payload ? { "Content-Type": "application/json", "X-CSRF-TOKEN": token } : {})
++    },
++    ...(payload ? { body: JSON.stringify(payload) } : {})
++  });
++  const body = await response.json().catch(() => ({}));
++  if (!response.ok) {
++    const error = new Error(
++      body.errors?.data?.[0] || body.message || "No se pudo acceder a los datos de Recursos Humanos."
++    );
++    error.status = response.status;
++    throw error;
++  }
++  return body;
++}
++
++export async function loadPersonnel() {
++  const body = await request(config.personnelUrl, config.csrfToken);
++  if (!Array.isArray(body.employees)) throw new Error("El servidor no devolvió el personal de RH.");
++  return body.employees;
++}
++
++export function createHrStore(legacyKey, unwrapLegacy) {
++  let version = null;
++  let lastSaved = null;
++  let pending = null;
++  let saving = false;
++  let importing = false;
++  let blocked = false;
++  let conflict = false;
++  let legacy = null;
++  const retry = node("Retry");
++  const backup = node("Download");
++  const browser = node("Browser");
++  const importLabel = node("FileLabel");
++  const file = node("File");
++
++  function status(message) {
++    node("Message").textContent = message;
++  }
++
++  function valid(data) {
++    return data && typeof data === "object" && !Array.isArray(data)
++      && Object.values(data).some((group) => Array.isArray(group) && group.length > 0);
++  }
++
++  function setButtons() {
++    browser.hidden = version !== 0 || !legacy;
++    importLabel.hidden = version !== 0;
++    retry.hidden = !blocked || conflict;
++    backup.hidden = !(legacy || (blocked && pending));
++  }
++
++  async function saveQueued() {
++    if (saving || blocked || pending === null) return;
++    const candidate = pending;
++    pending = null;
++    saving = true;
++    status("Guardando cambios en MySQL…");
++    try {
++      const response = await request(config.stateUrl, config.csrfToken, { revision: version, data: JSON.parse(candidate) });
++      version = response.revision;
++      lastSaved = candidate;
++      status("Cambios guardados en Farmasoma.");
++    } catch (error) {
++      pending ??= candidate;
++      blocked = true;
++      conflict = [403, 409, 419].includes(error.status);
++      status(error.status === 409
++        ? "Otra sesión guardó cambios. Descarga tu copia antes de recargar la página."
++        : "Cambios sin guardar. " + error.message);
++    } finally {
++      saving = false;
++      setButtons();
++    }
++    if (!blocked) void saveQueued();
++  }
++
++  async function importInitial(data) {
++    if (version !== 0 || importing || saving || pending !== null) {
++      throw new Error("La importación inicial requiere un módulo vacío y sin cambios pendientes.");
++    }
++    if (!valid(data)) throw new Error("La copia no contiene registros de este módulo.");
++    if (!window.confirm("¿Cargar los registros de esta copia en Recursos Humanos?")) return;
++    importing = true;
++    status("Importando a Recursos Humanos…");
++    try {
++      const saved = await request(config.stateUrl, config.csrfToken, { revision: 0, data });
++      version = saved.revision;
++      window.location.reload();
++    } finally {
++      importing = false;
++      setButtons();
++    }
++  }
++
++  retry.addEventListener("click", () => {
++    if (!conflict) {
++      blocked = false;
++      void saveQueued();
++    }
++  });
++  browser.addEventListener("click", () => {
++    importInitial(legacy).catch((error) => status(error.message));
++  });
++  file.addEventListener("change", async () => {
++    try {
++      if (!file.files[0]) return;
++      if (file.files[0].size > maxBytes) throw new Error("La copia excede los 8 MiB admitidos.");
++      const raw = JSON.parse(await file.files[0].text());
++      await importInitial(unwrapLegacy(raw));
++    } catch (error) {
++      status(error.message);
++    } finally {
++      file.value = "";
++    }
++  });
++  backup.addEventListener("click", () => {
++    const data = pending ?? (legacy ? JSON.stringify(legacy) : null);
++    if (data === null) return;
++    const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
++    const anchor = document.createElement("a");
++    anchor.href = url;
++    anchor.download = "farmasoma-rh-" + config.stateSection + "-respaldo.json";
++    anchor.click();
++    window.setTimeout(() => URL.revokeObjectURL(url), 3000);
++  });
++  window.addEventListener("beforeunload", (event) => {
++    if (!(pending !== null || saving || importing)) return;
++    event.preventDefault();
++    event.returnValue = "";
++  });
++
++  return {
++    async load() {
++      status("Cargando datos desde Farmasoma…");
++      const response = await request(config.stateUrl, config.csrfToken);
++      if (!Number.isSafeInteger(response.revision) || !response.data || Array.isArray(response.data)) {
++        throw new Error("El servidor no devolvió los datos del módulo.");
++      }
++      version = response.revision;
++      try {
++        const raw = localStorage.getItem(legacyKey);
++        const found = raw ? unwrapLegacy(JSON.parse(raw)) : null;
++        if (valid(found)) legacy = found;
++      } catch {
++        // Una copia local ilegible no sustituye los datos del servidor.
++      }
++      setButtons();
++      status(version === 0 ? "No se han importado registros en este módulo."
++        : "Datos cargados desde Farmasoma.");
++      return response.data;
++    },
++    baseline(data) {
++      lastSaved = JSON.stringify(data);
++    },
++    save(data) {
++      if (version === null || importing) return;
++      const snapshot = JSON.stringify(data);
++      if (!saving && pending === null && snapshot === lastSaved) return;
++      pending = snapshot;
++      if (blocked) setButtons();
++      else void saveQueued();
++    },
++    loadFailed(error) {
++      status("No se pudo abrir el módulo. " + error.message);
++    }
++  };
++}
+diff --git a/public/modules/human-resources/training.js b/public/modules/human-resources/training.js
+index 8733dfc..aeaa9d1 100644
+--- a/public/modules/human-resources/training.js
++++ b/public/modules/human-resources/training.js
+@@ -1,17 +1,24 @@
+-import { createInitialData } from "../../hr-suite/assets/js/data.js";
++import { createHrStore, loadPersonnel } from "../../hr-suite/assets/js/hr-store.js";
+ import {
+   assignmentProgress,
+   assignProgram,
+-  loadTrainingData,
++  normalizeTrainingData,
+   nextId,
+-  saveTrainingData,
++  TRAINING_STORAGE_KEY,
+   toggleModuleCompletion
+ } from "./training-data.js";
+ 
+-const HR_STORAGE_KEY = `farmasoma-hr-state-v1:${globalThis.HR_SUITE_CONFIG?.storageScope || "standalone"}`;
+ const app = document.querySelector("#app");
+ const toastRegion = document.querySelector("#toast-region");
+-const training = loadTrainingData(localStorage);
++const trainingStore = createHrStore(TRAINING_STORAGE_KEY, (value) => value);
++const [training, personnel] = await Promise.all([
++  trainingStore.load().then(normalizeTrainingData),
++  loadPersonnel()
++]).catch((error) => {
++  trainingStore.loadFailed(error);
++  throw error;
++});
++trainingStore.baseline(training);
+ const ui = {
+   section: "personnel",
+   programId: null,
+@@ -23,13 +30,7 @@ const ui = {
+ };
+ 
+ function employees() {
+-  try {
+-    const saved = JSON.parse(localStorage.getItem(HR_STORAGE_KEY));
+-    if (Array.isArray(saved?.data?.employees)) return saved.data.employees;
+-  } catch {
+-    // The HR catalog will use its initial data when no saved state is available.
+-  }
+-  return createInitialData().employees;
++  return personnel;
+ }
+ 
+ function escapeHtml(value) {
+@@ -65,11 +66,11 @@ function notify(message, error = false) {
+ 
+ function persist() {
+   try {
+-    saveTrainingData(localStorage, training);
++    trainingStore.save(training);
+     render();
+     return true;
+   } catch {
+-    notify("No se pudieron guardar los cambios en este navegador.", true);
++    notify("No se pudieron enviar los cambios a Farmasoma.", true);
+     return false;
+   }
+ }
+@@ -554,8 +555,4 @@ document.addEventListener("keydown", (event) => {
+   if (event.key === "Escape" && ui.modal) { ui.modal = null; render(); }
+ });
+ 
+-window.addEventListener("storage", (event) => {
+-  if (event.key === HR_STORAGE_KEY) render();
+-});
+-
+ render();
+diff --git a/resources/views/human-resources/embed.blade.php b/resources/views/human-resources/embed.blade.php
+index 8d4eb2b..58de12c 100644
+--- a/resources/views/human-resources/embed.blade.php
++++ b/resources/views/human-resources/embed.blade.php
+@@ -34,6 +34,7 @@
+         <link rel="stylesheet" href="{{ asset('css/sas-nexo-theme.css') }}?v={{ filemtime(public_path('css/sas-nexo-theme.css')) }}">
+     </head>
+     <body class="hr-suite-embedded">
++        @include('human-resources.persistence')
+         <div id="app" aria-live="polite"></div>
+         <div id="toast-region" class="toast-region" aria-live="assertive"></div>
+         @php
+@@ -41,6 +42,8 @@
+                 'embedded' => true,
+                 'storageScope' => (string) auth()->id(),
+                 'route' => $appRoute,
++                'stateSection' => 'staff',
++                'stateUrl' => route('human-resources.state.show', ['section' => 'staff'], false),
+                 'registeredCompanies' => $registeredCompanies,
+                 'biometricMediaUrl' => route('human-resources.biometric-media.index'),
+                 'csrfToken' => csrf_token(),
+diff --git a/resources/views/human-resources/persistence.blade.php b/resources/views/human-resources/persistence.blade.php
+new file mode 100644
+index 0000000..2fa4ff9
+--- /dev/null
++++ b/resources/views/human-resources/persistence.blade.php
+@@ -0,0 +1,10 @@
++<section style="position: sticky; top: 0; z-index: 25; padding: 8px 16px; background: #f4f7fb" aria-label="Guardado de Recursos Humanos">
++    <span id="hrPersistenceMessage" role="status">Cargando Recursos Humanos…</span>
++    <button id="hrPersistenceRetry" type="button" hidden>Reintentar guardado</button>
++    <button id="hrPersistenceBrowser" type="button" hidden>Importar datos guardados en este navegador</button>
++    <label id="hrPersistenceFileLabel" hidden>
++        Importar un respaldo JSON
++        <input id="hrPersistenceFile" type="file" accept=".json,application/json">
++    </label>
++    <button id="hrPersistenceDownload" type="button" hidden>Descargar copia local</button>
++</section>
+diff --git a/resources/views/human-resources/training.blade.php b/resources/views/human-resources/training.blade.php
+index 77bbc53..f87beb6 100644
+--- a/resources/views/human-resources/training.blade.php
++++ b/resources/views/human-resources/training.blade.php
+@@ -9,10 +9,21 @@
+         <link rel="stylesheet" href="{{ asset('css/sas-nexo-theme.css') }}?v={{ filemtime(public_path('css/sas-nexo-theme.css')) }}">
+     </head>
+     <body class="hr-suite-embedded training-embedded">
+-        <p style="margin:0 0 12px;color:var(--muted);font-size:.8rem">Los datos de este módulo se guardan en este navegador.</p>
++        @include('human-resources.persistence')
+         <div id="app"></div>
+         <div id="toast-region" class="toast-region" aria-live="polite"></div>
+-        <script nonce="{{ $cspNonce }}">window.HR_SUITE_CONFIG = { storageScope: @json((string) auth()->id()) };</script>
++        @php
++            $hrTrainingConfig = [
++                'storageScope' => (string) auth()->id(),
++                'stateSection' => 'training',
++                'stateUrl' => route('human-resources.state.show', ['section' => 'training'], false),
++                'personnelUrl' => route('human-resources.state.personnel', [], false),
++                'csrfToken' => csrf_token(),
++            ];
++        @endphp
++        <script nonce="{{ $cspNonce }}">
++            window.HR_SUITE_CONFIG = {{ Illuminate\Support\Js::from($hrTrainingConfig) }};
++        </script>
+         <script nonce="{{ $cspNonce }}" type="module" src="{{ asset('modules/human-resources/training.js') }}"></script>
+     <script src="{{ asset('js/operations-actions.js') }}" defer></script>
+ </body>
+diff --git a/routes/sas.php b/routes/sas.php
+index 828dfc4..735ea4f 100644
+--- a/routes/sas.php
++++ b/routes/sas.php
+@@ -182,6 +182,11 @@ Route::middleware(['auth', ActiveAccount::class, EnforceNavigationPermission::cl
+ Route::middleware(['auth', ActiveAccount::class, EnforceNavigationPermission::class])->prefix('recursos-humanos')->name('human-resources.')->group(function () {
+     Route::get('/', [HumanResourcesController::class, 'show'])->name('index');
+     Route::get('/aplicacion/{section?}', [HumanResourcesController::class, 'embed'])->name('embed');
++    Route::get('/estado/personal', [\App\Http\Controllers\HumanResourcesStateController::class, 'personnel'])->name('state.personnel');
++    Route::get('/estado/{section}', [\App\Http\Controllers\HumanResourcesStateController::class, 'show'])
++        ->whereIn('section', ['staff', 'training'])->name('state.show');
++    Route::put('/estado/{section}', [\App\Http\Controllers\HumanResourcesStateController::class, 'update'])
++        ->whereIn('section', ['staff', 'training'])->name('state.update');
+     Route::get('/biometria', [HumanResourcesBiometricMediaController::class, 'index'])->name('biometric-media.index');
+     Route::post('/biometria', [HumanResourcesBiometricMediaController::class, 'store'])->name('biometric-media.store');
+     Route::get('/biometria/{employeeBiometricMedia}', [HumanResourcesBiometricMediaController::class, 'show'])->name('biometric-media.show');

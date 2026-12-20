@@ -315,31 +315,32 @@ class NutritionStockController extends Controller
         $warehouseId = (int) $warehouse->id;
 
         $catalogs = NutritionMedicineCatalog::with([
-            'presentations' => function ($query) use ($laboratoryId, $warehouseId) {
-                $query->where('is_available', 1)
-                    ->with([
-                        'stocks' => function ($stockQuery) use ($laboratoryId, $warehouseId) {
-                            $stockQuery->where('laboratory_id', $laboratoryId)
-                                ->where('warehouse_id', $warehouseId)
-                                ->orderBy('caducidad')
-                                ->orderBy('lote');
-                        },
-                    ])
-                    ->orderBy('denominacion_comercial');
-            },
-            'input',
-            'category',
+            'presentations' => fn ($query) => $query->where('is_available', 1)->orderBy('denominacion_comercial'),
         ])
             ->where('is_active', 1)
             ->orderBy('denominacion_generica')
             ->get();
+
+        $barcodeCatalogs = $catalogs->mapWithKeys(fn ($catalog) => [
+            $catalog->id => $catalog->presentations->map(fn ($presentation) => [
+                'catalog_id' => $catalog->id,
+                'denominacion' => $catalog->denominacion_generica,
+                'presentation_id' => $presentation->id,
+                'presentacion' => $presentation->presentacion,
+                'marca' => $presentation->denominacion_comercial,
+                'barcode' => $presentation->barcode,
+                'contenido_valor' => $presentation->presentacion_ml,
+                'contenido_unidad' => 'mL',
+            ]),
+        ]);
 
         return view('admin.nutricionales.stocks.ingreso', compact(
             'laboratory',
             'laboratoryId',
             'warehouse',
             'warehouseId',
-            'catalogs'
+            'catalogs',
+            'barcodeCatalogs'
         ));
     }
 
@@ -394,10 +395,11 @@ class NutritionStockController extends Controller
 
     public function registrarIngreso(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'laboratory_id' => 'required|exists:laboratories,id',
             'warehouse_id' => 'required|exists:warehouses,id',
             'nutrition_medicine_presentation_id' => 'required|exists:nutrition_medicine_presentations,id',
+            'barcode' => 'nullable|string|max:100',
             'lote' => 'required|string|max:255',
             'caducidad' => 'required|date',
             'fecha_ingreso' => 'nullable|date',
@@ -419,6 +421,11 @@ class NutritionStockController extends Controller
             $presentation = NutritionMedicinePresentation::where('id', $request->nutrition_medicine_presentation_id)
                 ->where('is_available', 1)
                 ->firstOrFail();
+
+            $barcode = trim((string) ($validated['barcode'] ?? ''));
+            if ($barcode !== '' && $barcode !== trim((string) $presentation->barcode)) {
+                throw new \InvalidArgumentException('El código de barras no corresponde a la presentación seleccionada.');
+            }
 
             if (!$presentation->presentacion_ml || (float) $presentation->presentacion_ml <= 0) {
                 throw new \Exception('La presentación seleccionada no tiene configurado el campo presentacion_ml.');

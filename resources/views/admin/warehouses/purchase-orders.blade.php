@@ -125,12 +125,14 @@
                                     @elseif (in_array($order->oc_sync_status, ['pending', 'rejected'], true))
                                         <div class="mt-1 text-xs {{ $order->oc_sync_status === 'rejected' ? 'text-red-700' : 'text-amber-700' }}"
                                             title="{{ $order->oc_sync_error }}">
-                                            {{ $order->oc_sync_status === 'rejected' ? 'Rechazada por OC' : 'Pendiente de enviar' }}
+                                            {{ $order->oc_sync_status === 'rejected' ? 'Rechazada por Farmasoma' : 'Pendiente de enviar a Farmasoma' }}
                                         </div>
-                                        <form method="POST" action="{{ route('admin.oncologicos.laboratory.purchase-orders.sync', [$selectedLaboratory, $order]) }}" class="mt-1">
-                                            @csrf
-                                            <button type="submit" class="text-xs font-semibold text-blue-700 underline">Reintentar</button>
-                                        </form>
+                                        @if ((int) $order->created_by === (int) auth()->id())
+                                            <form method="POST" action="{{ route('admin.oncologicos.laboratory.purchase-orders.sync', [$selectedLaboratory, $order]) }}" class="mt-1">
+                                                @csrf
+                                                <button type="submit" class="text-xs font-semibold text-blue-700 underline">Reintentar</button>
+                                            </form>
+                                        @endif
                                     @endif
                                 </td>
                             </tr>

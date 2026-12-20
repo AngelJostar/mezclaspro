@@ -146,6 +146,7 @@ class InstitutionBillingPricingService
             $subtotal = round($quantity * $unitPrice, 2);
 
             $medicationLines->push([
+                'solicitud_input_id' => $item->id ?? null,
                 'description' => $remissionDescription
                     ?: ($item->input?->nutritionMedicineCatalog?->denominacion_generica
                         ?: ($description ?: 'Ingrediente de nutrición parenteral')),
@@ -574,6 +575,10 @@ class InstitutionBillingPricingService
 
     private function nutritionBottleQuantity(NutricionalSolicitud $solicitud, $item): float
     {
+        if (! \App\Support\NutritionComponentVolume::isUsed($item)) {
+            return 0.0;
+        }
+
         $volume = $this->nutritionVolume($solicitud, $item);
         $presentationMl = (float) ($item->presentation?->presentacion_ml ?? 0);
 

@@ -19,7 +19,18 @@ class UnifiedSolicitudController extends Controller
 {
     public function index(Request $request)
     {
-        return view('admin.solicitudes.index', $this->listData($request));
+        $data = $this->listData($request);
+
+        if ($request->header('X-Preparation-Refresh') === '1') {
+            $html = view('admin.solicitudes._table-rows', $data)->render();
+            $response = response($html)->header('X-Preparation-Snapshot', '1');
+            $response->setPrivate()->setVary('X-Preparation-Refresh')->setEtag(hash('sha256', $html));
+            $response->isNotModified($request);
+
+            return $response;
+        }
+
+        return view('admin.solicitudes.index', $data);
     }
 
     public function exportarExcel(Request $request)
@@ -45,7 +56,7 @@ class UnifiedSolicitudController extends Controller
 
         if ($canViewNutrition) {
             $nutritionQuery = NutritionSolicitud::query()
-                ->with(['hospital.instituciones', 'hospital.nutriMedicineList.distributor', 'user.hospital.instituciones', 'user.hospital.nutriMedicineList.distributor', 'solicitud_detail', 'solicitud_patient', 'adjustment']);
+                ->with(['hospital.instituciones', 'hospital.nutriMedicineList.distributor', 'user.hospital.instituciones', 'user.hospital.nutriMedicineList.distributor', 'solicitud_detail', 'solicitud_patient', 'adjustment', 'quotation']);
 
             if ($isHospitalUser) {
                 $nutritionQuery->forRequestUser($user);
@@ -88,6 +99,7 @@ class UnifiedSolicitudController extends Controller
                     'hospital.oncoMedicineList.distributor',
                     'hospital.antibioticMedicineList.distributor',
                     'user',
+                    'quotation',
                     'mezclas' => fn ($query) => $query
                         ->select('id', 'solicitud_id', 'lote', 'estado', 'remision', 'fecha_entrega', 'production_attempt', 'adjustment_id')
                         ->with('adjustment')

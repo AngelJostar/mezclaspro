@@ -100,7 +100,17 @@
             <p role="status" class="mt-3 text-sm text-emerald-700">{{ session('quotation_status') }}</p>
         @endif
 
-        <div class="mt-4 overflow-x-auto" data-sticky-x-position="viewport" tabindex="0" role="region" aria-label="Tabla de cotizaciones">
+        @if(auth()->user()->is_active && \App\Models\RequestQuotation::canCreate(auth()->user(), 'nutricionales') && !auth()->user()->hasAnyRole(['Cliente', 'Institucion']))
+            <section class="mt-4 rounded-lg border border-emerald-200 bg-white p-4" data-live-klini-quotes="{{ route('admin.solicitudes.cotizacion.hospital-requests.live-klini') }}" hidden>
+                <h2 class="font-semibold text-gray-800">Solicitudes NPT de Klini</h2>
+                <p class="text-sm text-gray-600" data-live-klini-count aria-live="polite"></p>
+                <ul class="mt-2 space-y-1 text-sm" data-live-klini-items></ul>
+                <a class="mt-2 inline-block text-sm font-semibold text-emerald-700" href="{{ route('admin.solicitudes.cotizacion.hospital-requests.index') }}">Ver todas las solicitudes de hospitales</a>
+            </section>
+            <script defer src="{{ asset('js/live-klini-quotes.js') }}?v={{ filemtime(public_path('js/live-klini-quotes.js')) }}"></script>
+        @endif
+        <div class="mt-4 overflow-x-auto" data-sticky-x-position="viewport" tabindex="0" role="region" aria-label="Tabla de cotizaciones" data-quotation-live-refresh="{{ $signature }}">
+            <script defer src="{{ asset('js/quotation-live-refresh.js') }}?v={{ filemtime(public_path('js/quotation-live-refresh.js')) }}"></script>
             <table id="request-quotations-table" class="w-full text-left text-sm text-gray-500">
                 <thead class="bg-gray-50 text-xs uppercase text-gray-700">
                     <tr>

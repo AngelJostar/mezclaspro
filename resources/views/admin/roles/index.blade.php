@@ -7,7 +7,7 @@
         <header class="users-directory-header">
             <div><p class="users-directory-eyebrow">Usuarios y Permisos</p><h1>Usuarios y accesos</h1><p>Consulta los accesos al software y al panel de capacitación registrados en Personal.</p></div>
             @if ($canCreatePersonnel)
-                <a class="users-directory-primary" href="{{ route('admin.capacitaciones.personal', ['newUser' => 1]) }}">＋ Nuevo usuario</a>
+                <a class="users-directory-primary" href="{{ route('admin.capacitaciones.personal', ['newUser' => 1]) }}">＋ Nuevo usuario interno</a>
             @endif
         </header>
         <form method="GET" class="users-directory-filters" role="search" aria-label="Buscar usuarios">

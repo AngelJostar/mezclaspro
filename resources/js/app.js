@@ -28,6 +28,7 @@ import './maintenance-workspace';
 import './table-column-filters';
 import './fixed-table-scrollbar';
 import './request-process-confirmations';
+import './preparation-refresh';
 import './request-navigation';
 import './request-quotations';
 import './workflow-modal';

@@ -1190,10 +1190,8 @@ class CatalogoListasController extends Controller
             $presentationId = (int) $item['presentation_id'];
             $presentation = $presentations->get($presentationId);
             $unitAmount = (float) ($presentation?->presentacion_ml ?: 0);
-            $priceBottle = (float) $item['price_bottle'];
-            $priceUnit = $unitAmount > 0
-                ? $priceBottle / $unitAmount
-                : (float) ($item['price_unit'] ?? 0);
+            $priceUnit = (float) ($item['price_unit']
+                ?? ($unitAmount > 0 ? (float) $item['price_bottle'] / $unitAmount : 0));
             $chargeBy = $this->normalizeNutritionChargeBy($item['charge_by'] ?? null);
             $description = $this->nullableTrimmed($item['remission_description'] ?? null)
                 ?? trim(implode(' ', array_filter([

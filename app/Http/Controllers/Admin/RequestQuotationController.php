@@ -205,6 +205,7 @@ class RequestQuotationController extends Controller
         if (!$id) return;
         $source = \App\Models\HospitalQuotationRequest::lockForUpdate()->findOrFail($id);
         abort_unless($source->canQuote($request->user()), 403);
+        abort_if($source->klini_npt_link_id, 409, 'Captura el importe de esta cotización desde Solicitudes de hospitales.');
         if ((int) $source->hospital_id !== (int) $quotation->hospital_id || $source->category !== $quotation->category
             || ($source->quotation_id && (int) $source->quotation_id !== (int) $quotation->id)) {
             throw ValidationException::withMessages(['hospital_request_id' => 'La solicitud ya fue cotizada o no corresponde al hospital y categoría seleccionados.']);
@@ -257,7 +258,13 @@ class RequestQuotationController extends Controller
 
     public function index(Request $request)
     {
-        return view('admin.solicitudes.cotizacion', $this->screenData($request));
+        $data = $this->screenData($request);
+        // La pantalla pregunta periódicamente si la lista cambió (por ejemplo, una cotización llegada desde Klini).
+        if ($request->header('X-Quotation-Refresh') === '1') {
+            return response()->json(['signature' => $data['signature']])->header('Cache-Control', 'private, no-store');
+        }
+
+        return view('admin.solicitudes.cotizacion', $data);
     }
 
     private function screenData(Request $request): array
@@ -268,6 +275,7 @@ class RequestQuotationController extends Controller
             $request->validate(['hospital_request_id' => 'required|integer|min:1']);
             $source = \App\Models\HospitalQuotationRequest::with('hospital.instituciones')->findOrFail($request->integer('hospital_request_id'));
             abort_unless($source->canQuote($user) && !$source->quotation_id, 403);
+            abort_if($source->klini_npt_link_id, 409, 'Captura el importe de esta cotización desde Solicitudes de hospitales.');
             $hospitalRequestSource = $source->summary() + ['institution_id' => $source->hospital->instituciones->where('is_active', true)->first()?->id];
         }
         $isSalesperson = $user->isSalesperson();
@@ -348,7 +356,12 @@ class RequestQuotationController extends Controller
 
         $createTypes = array_values(array_filter(['nutricionales', 'oncologicos', 'antibioticos'], fn ($type) => RequestQuotation::canCreate($user, $type)));
         $sellers = $isSalesperson ? collect() : User::activeSalespeople()->orderBy('name')->orderBy('lastname')->get(['id', 'name', 'lastname']);
-        return compact('quotations', 'hospitals', 'institutions', 'filters', 'createTypes',
+        // Huella de lo que muestra la tabla: cambia cuando llega, se edita, se autoriza o recibe adjuntos una cotización.
+        $signature = hash('sha256', $quotations->map(fn ($quotation) => [
+            $quotation->id, $quotation->status, (string) $quotation->total, $quotation->seller_id, $quotation->request_id,
+            $quotation->authorized_at?->getTimestamp(), (int) $quotation->documents_count, $quotation->updated_at?->getTimestamp(),
+        ])->toJson());
+        return compact('quotations', 'hospitals', 'institutions', 'filters', 'createTypes', 'signature',
             'hospitalRequestSource',
             'sellers', 'isSalesperson', 'isHospitalView',
             'selectedType', 'statusFilter', 'statusFilters', 'sort', 'sortDirection', 'filterQuery', 'canViewNutrition', 'canViewOncology');

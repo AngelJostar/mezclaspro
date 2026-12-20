@@ -187,6 +187,7 @@
                     rowSelector: '.price-list-row',
                     triggerSelector: '.js-price-list-column-filter',
                     instanceId: 'price-lists',
+                    applySearch: true,
                     onChange: applyFilters,
                 });
 
