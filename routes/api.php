@@ -37,6 +37,7 @@ Route::prefix('internal/v1')
         Route::prefix('klini-npt-links')->middleware('throttle:60,1')->group(function (): void {
             Route::get('/hospitals', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'hospitals']);
             Route::get('/hospitals/{hospital}', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'hospital'])->whereNumber('hospital');
+            Route::post('/provision', \App\Http\Controllers\Api\Internal\KliniHospitalProvisionController::class);
             Route::post('/activate', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'activate']);
             Route::post('/{id}/revoke', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'revoke'])->whereUuid('id');
             Route::get('/matches', [\App\Http\Controllers\Api\Internal\KliniNptLinkController::class, 'matches']);

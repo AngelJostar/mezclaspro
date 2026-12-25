@@ -27,14 +27,20 @@ class KliniNptLinkController extends Controller
     public function hospitals(Request $request): JsonResponse
     {
         $this->principal($request, 'npt-links:activate');
-        $data = $request->validate(['q' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1|max:1000']);
+        $data = $request->validate([
+            'q' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1|max:1000',
+            // Coincidencia exacta por CLUES para vincular hospitales por lote.
+            'clues' => 'nullable|array|max:50', 'clues.*' => 'string|max:40',
+        ]);
         $term = trim($data['q'] ?? '');
+        $clues = collect($data['clues'] ?? [])->map(fn ($value) => strtoupper(trim($value)))->filter()->unique()->values();
         $rows = Hospital::query()->where('is_active', true)->where('access_is_active', true)
             ->when($term !== '', fn ($q) => $q->where(fn ($query) => $query
                 ->where('name', 'like', '%'.$term.'%')->orWhere('municipality', 'like', '%'.$term.'%')
                 ->orWhereHas('instituciones', fn ($org) => $org->where('nombre', 'like', '%'.$term.'%'))))
+            ->when($clues->isNotEmpty(), fn ($q) => $q->whereIn(DB::raw('UPPER(TRIM(clues))'), $clues->all()))
             ->with('instituciones:id,nombre')->withExists(['nutriMedicineList as npt_available' => fn ($list) => $list->where('is_active', true)])
-            ->orderBy('name')->orderBy('id')->simplePaginate(25);
+            ->orderBy('name')->orderBy('id')->simplePaginate($clues->isNotEmpty() ? 100 : 25);
 
         return response()->json(['data' => [
             'items' => $rows->getCollection()->map($this->hospitalSummary(...)),

@@ -99,4 +99,30 @@ class KliniNptLinkTest extends TestCase
         $this->assertNull($hospital->fresh()->external_code);
         $this->assertNull($hospital->fresh()->clues);
     }
+
+    public function test_admin_directory_filters_by_exact_clues_for_batch_linking(): void
+    {
+        [, $client] = KliniNptLinkHospital::seed();
+        $match = Hospital::create(['name' => 'Hospital con CLUES', 'adress' => 'QA', 'is_active' => true, 'access_is_active' => true]);
+        $other = Hospital::create(['name' => 'Otro con CLUES', 'adress' => 'QA', 'is_active' => true, 'access_is_active' => true]);
+        $inactive = Hospital::create(['name' => 'Inactivo con CLUES', 'adress' => 'QA', 'is_active' => false, 'access_is_active' => true]);
+        Hospital::whereKey($match->id)->update(['clues' => ' mcimb000123 ']);
+        Hospital::whereKey($other->id)->update(['clues' => 'MCIMB000999']);
+        Hospital::whereKey($inactive->id)->update(['clues' => 'MCIMB000555']);
+        $adminToken = $client->createToken('admin', ['npt-links:activate'])->plainTextToken;
+        $manageToken = $client->createToken('orders', ['npt-links:manage'])->plainTextToken;
+        $url = '/api/internal/v1/klini-npt-links/hospitals?clues[]=MCIMB000123&clues[]=mcimb000555&clues[]=MCIMB000777';
+
+        Auth::guard('web')->logout();
+        $this->withToken($manageToken)->getJson($url)->assertForbidden();
+        Auth::forgetGuards();
+        $response = $this->withToken($adminToken)->getJson($url)->assertOk();
+        $response->assertJsonCount(1, 'data.items')->assertJsonPath('data.items.0.id', $match->id)
+            ->assertJsonPath('data.items.0.name', 'Hospital con CLUES')->assertJsonPath('data.more', false);
+        $this->assertSame(' mcimb000123 ', $response->json('data.items.0.clues'));
+
+        $this->getJson('/api/internal/v1/klini-npt-links/hospitals?clues[]=MCIMB000123&clues[]=MCIMB000999')
+            ->assertOk()->assertJsonCount(2, 'data.items');
+        $this->getJson('/api/internal/v1/klini-npt-links/hospitals?clues='.str_repeat('A', 5))->assertStatus(422);
+    }
 }

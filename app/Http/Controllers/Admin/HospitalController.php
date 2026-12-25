@@ -262,6 +262,7 @@ class HospitalController extends Controller
             ? \App\Support\HospitalAddress::validated($request) : [];
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'clues' => ['nullable', 'string', 'max:30'],
             'free_text' => ['nullable', 'string', 'max:10000'],
             'google_maps_url' => ['nullable', 'url:http,https', 'max:2048'],
             'address_changed' => ['nullable', 'boolean'],
@@ -280,7 +281,12 @@ class HospitalController extends Controller
             ],
         ]);
 
-        $hospital->update(array_merge($request->only([
+        // CLUES: solo se toca si el formulario la envía; vacío => null; se guarda en mayúsculas.
+        $cluesData = $request->has('clues')
+            ? ['clues' => filled($request->input('clues')) ? strtoupper(trim($request->input('clues'))) : null]
+            : [];
+
+        $hospital->update(array_merge($cluesData, $request->only([
             'name',
             'free_text',
             'google_maps_url',

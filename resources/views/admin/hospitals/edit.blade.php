@@ -85,6 +85,13 @@
             </div>
         </div>
 
+        <div class="hospital-edit-field hospital-edit-clues">
+            <label for="hospital_clues">CLUES</label>
+            <input id="hospital_clues" name="clues" maxlength="30" autocomplete="off"
+                placeholder="Clave única del establecimiento (ej. MCSSA000123)"
+                value="{{ old('clues', $hospital->clues) }}">
+        </div>
+
         <div class="hospital-edit-field hospital-edit-notes">
             <label for="free_text">Informaci&oacute;n adicional</label>
             <textarea id="free_text" name="free_text" rows="2" maxlength="10000"

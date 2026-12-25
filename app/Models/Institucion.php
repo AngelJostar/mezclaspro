@@ -15,6 +15,7 @@ class Institucion extends Model
         'telefono',
         'is_active',
         'enabled_services',
+        'internal_key',
     ];
 
     protected $casts = [

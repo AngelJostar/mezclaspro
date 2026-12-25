@@ -36,6 +36,25 @@ class HospitalManagementTest extends TestCase
         $this->assertSame('Avenida Salud', $hospital->fresh()->street);
     }
 
+    public function test_edit_form_captures_clues_normalizes_it_and_leaves_it_untouched_when_absent(): void
+    {
+        $hospital = $this->fixture['hospital'];
+        $this->get(route('admin.hospitals.edit', $hospital))->assertOk()->assertSee('name="clues"', false);
+
+        $this->putJson(route('admin.hospitals.update', $hospital), ['name' => 'Hospital editado', 'is_active' => 1, 'clues' => '  mcssa000123 '])
+            ->assertOk();
+        $this->assertSame('MCSSA000123', $hospital->fresh()->clues);
+
+        $this->putJson(route('admin.hospitals.update', $hospital), ['name' => 'Hospital editado', 'is_active' => 1])->assertOk();
+        $this->assertSame('MCSSA000123', $hospital->fresh()->clues);
+
+        $this->putJson(route('admin.hospitals.update', $hospital), ['name' => 'Hospital editado', 'is_active' => 1, 'clues' => ''])->assertOk();
+        $this->assertNull($hospital->fresh()->clues);
+
+        $this->putJson(route('admin.hospitals.update', $hospital), ['name' => 'Hospital editado', 'is_active' => 1, 'clues' => str_repeat('A', 31)])
+            ->assertUnprocessable();
+    }
+
     public function test_confirmed_deletion_removes_only_the_selected_hospital_from_lists_and_preserves_history(): void
     {
         $hospital = HospitalCredentialList::hospital('Hospital sin operaciones');
